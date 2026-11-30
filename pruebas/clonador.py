@@ -26,12 +26,15 @@ async def main():
               const T = LAB.THREE; const g = new T.BufferGeometry();
               g.setAttribute("position", new T.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0],3));
               g.setIndex([0,1,2]);
-              const skin = c.voxelHeatDiffusion(g,[{id:"root",position:[0,0,0]},{id:"head",position:[0,1,0]}],{iterations:8});
-              return {names:Object.keys(manifest),adapters:Array.from(c.adapters.keys()),ikError:ik.error,ikConverged:ik.converged,weights:skin.skinWeight.length,joints:skin.joints};
+              const seeds=[{id:"root",position:[0,0,0]},{id:"head",position:[0,1,0]}];
+              const skin = c.voxelHeatDiffusion(g,seeds,{iterations:8});
+              const plan=await DINO_CLONER.clone.runTechnologyPlan([{technology:"fabrikIK",args:{points:[[0,0,0],[1,0,0],[2,0,0]],target:[1,1,0]}},{technology:"voxelHeatDiffusion",args:{geometry:g,seeds,options:{iterations:8}}}]);
+              return {names:Object.keys(manifest),adapters:Array.from(c.adapters.keys()),ikError:ik.error,ikConverged:ik.converged,weights:skin.skinWeight.length,joints:skin.joints,planCompleted:plan.completed,planFailed:plan.failed};
             }""")
             assert len(tech["names"]) == 12 and len(tech["adapters"]) >= 12, tech
             assert tech["ikConverged"] and tech["ikError"] < 1e-3, tech
             assert tech["weights"] == 12 and len(tech["joints"]) == 2, tech
+            assert tech["planCompleted"] == 2 and tech["planFailed"] == 0, tech
             await page.get_by_role("button",name="🧬 Clonador GLB").click()
             await page.locator("#cw-file").set_input_files(ASSET)
             await page.locator("#cw-import").click()
