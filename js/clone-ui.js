@@ -22,6 +22,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  <div class="cw-title">Editor de puntos del rig</div>
  <select id="cw-landmark" disabled></select>
  <div id="cw-coords"></div>
+ <div class="cw-row"><button id="cw-mirror" disabled>Espejar X</button><button id="cw-delete" disabled>Eliminar punto propio</button></div>
  <div class="cw-row"><button id="cw-add" disabled>Añadir punto en centro</button><button id="cw-undo" disabled>Deshacer</button><button id="cw-redo" disabled>Rehacer</button></div>
  <div class="muted">Selecciona una articulación y ajusta X/Y/Z. También puedes tocar los marcadores visibles sobre el dinosaurio. La mandíbula es un landmark asistido; su separación de malla/pesos requiere confirmación anatómica.</div>
  `;
@@ -31,7 +32,8 @@ export function mountCloneWorkbench(scene,controls,canvas){
  function selectLandmark(id){selected=clone.landmarks.find(x=>x.id===id);if(!selected)return;$("cw-landmark").value=id;renderCoords();}
  function renderCoords(){
   const host=$("cw-coords");host.innerHTML="";if(!selected)return;
-  ["X","Y","Z"].forEach((axis,i)=>{const l=document.createElement("label"),s=document.createElement("span"),n=document.createElement("input");s.textContent=axis;n.type="number";n.step="0.01";n.value=Number(selected.position[i]).toFixed(3);n.onchange=()=>{const p=[...selected.position];p[i]=Number(n.value)||0;clone.setLandmark(selected.id,p);selected=clone.landmarks.find(x=>x.id===selected.id);};l.append(s,n);host.append(l);});\n  const l=document.createElement("label"),s=document.createElement("span"),p=document.createElement("select");s.textContent="Hueso padre";clone.landmarks.filter(x=>x.id!==selected.id).forEach(x=>p.add(new Option(x.label,x.id)));p.value=selected.parent||"root";p.onchange=()=>clone.setLandmarkParent(selected.id,p.value);l.append(s,p);host.append(l);$("cw-mirror").disabled=false;$("cw-delete").disabled=!selected.custom;
+  ["X","Y","Z"].forEach((axis,i)=>{const l=document.createElement("label"),s=document.createElement("span"),n=document.createElement("input");s.textContent=axis;n.type="number";n.step="0.01";n.value=Number(selected.position[i]).toFixed(3);n.onchange=()=>{const p=[...selected.position];p[i]=Number(n.value)||0;clone.setLandmark(selected.id,p);selected=clone.landmarks.find(x=>x.id===selected.id);};l.append(s,n);host.append(l);});
+  const l=document.createElement("label"),s=document.createElement("span"),p=document.createElement("select");s.textContent="Hueso padre";clone.landmarks.filter(x=>x.id!==selected.id).forEach(x=>p.add(new Option(x.label,x.id)));p.value=selected.parent||"root";p.onchange=()=>clone.setLandmarkParent(selected.id,p.value);l.append(s,p);host.append(l);$("cw-mirror").disabled=false;$("cw-delete").disabled=!selected.custom;
  }
  function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);syncHistory();}
  function syncHistory(){$("cw-undo").disabled=!clone.undoStack.length;$("cw-redo").disabled=!clone.redoStack.length;}
@@ -57,7 +59,9 @@ export function mountCloneWorkbench(scene,controls,canvas){
  $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
  $("cw-export").onclick=async()=>{try{if(clone.helpers)clone.helpers.visible=false;await clone.exportClone();if(clone.helpers)clone.helpers.visible=true;status("Exportación GLB iniciada.");}catch(e){if(clone.helpers)clone.helpers.visible=true;status("Error al exportar: "+e.message);}};
  $("cw-landmark").onchange=e=>selectLandmark(e.target.value);
- $("cw-mirror").onclick=()=>{if(!selected)return;const p=[...selected.position];p[0]=-p[0];clone.setLandmark(selected.id,p);selectLandmark(selected.id);};\n $("cw-delete").onclick=()=>{if(!selected?.custom)return;const id=selected.id;clone.removeLandmark(id);renderLandmarks();};\n $("cw-add").onclick=()=>{if(!clone.work)return;const b=new THREE.Box3().setFromObject(clone.work),p=b.getCenter(new THREE.Vector3());p.y=b.min.y+b.getSize(new THREE.Vector3()).y*.5;const lm=clone.addLandmark("Punto anatómico nuevo",p.toArray());renderLandmarks();selectLandmark(lm.id);syncHistory();};
+ $("cw-mirror").onclick=()=>{if(!selected)return;const p=[...selected.position];p[0]=-p[0];clone.setLandmark(selected.id,p);selectLandmark(selected.id);};
+ $("cw-delete").onclick=()=>{if(!selected?.custom)return;const id=selected.id;clone.removeLandmark(id);renderLandmarks();};
+ $("cw-add").onclick=()=>{if(!clone.work)return;const b=new THREE.Box3().setFromObject(clone.work),p=b.getCenter(new THREE.Vector3());p.y=b.min.y+b.getSize(new THREE.Vector3()).y*.5;const lm=clone.addLandmark("Punto anatómico nuevo",p.toArray());renderLandmarks();selectLandmark(lm.id);syncHistory();};
  $("cw-undo").onclick=()=>{clone.undo();renderLandmarks();syncHistory();};
  $("cw-redo").onclick=()=>{clone.redo();renderLandmarks();syncHistory();};
  // Selección 3D de marcadores mediante raycast; el drag de cámara sigue funcionando fuera de los marcadores.
@@ -69,6 +73,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  });
  // El reloj del laboratorio invoca este método para mantener los clips del GLB importado.
  window.DINO_CLONER={clone,selectLandmark,registerAIAdapter(adapter){clone.registerAIAdapter(adapter);$("cw-ai").disabled=false;},update(dt){if(cloneMixer&&clone.work?.visible)cloneMixer.update(dt);},toggle(){box.classList.toggle("open");},get visible(){return box.classList.contains("open");}};
- $("cw-ai").disabled=clone.aiAdapters.length===0;$("cw-ai").title="Activa esta opción después de registrar un adaptador IA compatible. El análisis geométrico local siempre funciona sin IA externa.";\n const toggle=document.createElement("button");toggle.textContent="🧬 Clonador GLB";toggle.style.cssText="position:fixed;left:8px;top:8px;z-index:9;background:#087d69;color:white;border:1px solid #65d7bf;border-radius:9px;padding:8px 11px;font-weight:700";toggle.onclick=()=>box.classList.toggle("open");document.body.appendChild(toggle);
+ $("cw-ai").disabled=clone.aiAdapters.length===0;$("cw-ai").title="Activa esta opción después de registrar un adaptador IA compatible. El análisis geométrico local siempre funciona sin IA externa.";
+ const toggle=document.createElement("button");toggle.textContent="🧬 Clonador GLB";toggle.style.cssText="position:fixed;left:8px;top:8px;z-index:9;background:#087d69;color:white;border:1px solid #65d7bf;border-radius:9px;padding:8px 11px;font-weight:700";toggle.onclick=()=>box.classList.toggle("open");document.body.appendChild(toggle);
  return clone;
 }
