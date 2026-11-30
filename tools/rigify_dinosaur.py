@@ -22,7 +22,7 @@ def main():
     if not hasattr(bpy.ops.pose, "rigify_generate"):
         raise RuntimeError("Rigify no está instalado o no se pudo activar en Blender")
     bpy.ops.import_scene.gltf(filepath=source)
-    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.parent]
+    meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     static_meshes = [o for o in meshes if not any(m.type == "ARMATURE" for m in o.modifiers)]
     if not static_meshes:
         raise RuntimeError("No hay mallas estáticas para enlazar; el rig fuente se conserva sin reescritura")
