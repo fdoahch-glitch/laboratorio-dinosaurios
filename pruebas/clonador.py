@@ -1,5 +1,5 @@
 """Prueba de regresión del importador/clonador híbrido GLB. Uso: python3 pruebas/clonador.py"""
-import asyncio, os, subprocess, sys, time
+import asyncio, json, os, struct, subprocess, sys, time
 from playwright.async_api import async_playwright
 
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -50,6 +50,33 @@ async def main():
             print("IMPORT: OK",meta["sha256"],"mallas",meta["meshes"],"huesos",meta["bones"])
             print("CLON: OK",result["profile"]["family"],"segmentación",result["segmentation"]["sampledVertices"],"clips",result["generatedClips"])
             print("EXPORT: OK",os.path.getsize(OUT),"bytes")
+
+            # GLTF externo mínimo: valida recursos asociados y rig automático de malla estática.
+            fixture_dir="/tmp/dino_external_gltf";os.makedirs(fixture_dir,exist_ok=True)
+            positions=[-1,0,-1, 1,0,-1, 0,1,0, 0,0,1]
+            indices=[0,1,2, 0,2,3, 0,3,1, 1,3,2]
+            binary=struct.pack("<12f",*positions)+struct.pack("<12H",*indices)
+            bin_path=os.path.join(fixture_dir,"fixture.bin")
+            gltf_path=os.path.join(fixture_dir,"fixture.gltf")
+            with open(bin_path,"wb") as h:h.write(binary)
+            fixture={"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+              "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],
+              "buffers":[{"uri":"fixture.bin","byteLength":len(binary)}],
+              "bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48,"target":34962},{"buffer":0,"byteOffset":48,"byteLength":24,"target":34963}],
+              "accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-1,0,-1],"max":[1,1,1]},{"bufferView":1,"componentType":5123,"count":12,"type":"SCALAR"}]}
+            with open(gltf_path,"w",encoding="utf-8") as h:json.dump(fixture,h)
+            await page.locator("#cw-file").set_input_files(gltf_path)
+            await page.locator("#cw-deps").set_input_files(bin_path)
+            await page.locator("#cw-import").click()
+            await page.wait_for_function("!document.querySelector('#cw-generate').disabled",timeout=30000)
+            ext=await page.evaluate("DINO_CLONER.clone.sourceMetadata")
+            assert ext["meshes"]==1 and len(ext["dependencies"])==1,ext
+            await page.locator("#cw-generate").click()
+            await page.wait_for_function("DINO_CLONER.clone.cloneMetadata!==null",timeout=30000)
+            static_clone=await page.evaluate("DINO_CLONER.clone.cloneMetadata")
+            assert static_clone["rig"]["generatedRigs"]==1,static_clone["rig"]
+            assert static_clone["bones"]>=10,static_clone["bones"]
+            print("GLTF EXTERNO + RIG ESTÁTICO: OK",static_clone["bones"],"huesos")
             print("ERRORES:",errors)
             if errors: raise AssertionError(errors)
             await browser.close()
