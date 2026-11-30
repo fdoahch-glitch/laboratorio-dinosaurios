@@ -134,7 +134,7 @@ function augmentJawRig(work,landmarks){
   const index=skeleton.bones.length;skeleton.bones.push(bone);skeleton.boneInverses.push(bone.matrixWorld.clone().invert());skeleton.init();
   let g=mesh.geometry.clone();mesh.geometry=g;
   const si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
-  if(si&&sw){mesh.updateMatrixWorld(true);const v=new THREE.Vector3(),idx=si.array.slice(),weights=sw.array.slice(),box=boundsOf(work).size,radius=Math.max(box.x,box.y,box.z)*.095;
+  if(si&&sw){mesh.updateMatrixWorld(true);const v=new THREE.Vector3(),idx=si.array.slice(),weights=sw.array.slice(),box=boundsOf(work).size,radius=Math.max(Math.min(box.x,box.z)*.1,box.y*.025,.02);
    for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;
     const influence=clamp((1-d/(radius*1.5))*.62,0,.62);if(influence<.03)continue;
     const off=i*4;let slot=0;for(let j=1;j<4;j++)if(weights[off+j]<weights[off+slot])slot=j;
