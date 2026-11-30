@@ -23,8 +23,8 @@ async def main():
               const c = DINO_CLONER.clone.technologyCore;
               const manifest = c.manifest();
               const ik = c.solveFABRIK([[0,0,0],[1,0,0],[2,0,0]],[1,1,0]);
-              const g = new THREE.BufferGeometry();
-              g.setAttribute("position", new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0],3));
+              const T = LAB.THREE;\n              const g = new T.BufferGeometry();
+              g.setAttribute("position", new T.Float32BufferAttribute([0,0,0, 1,0,0, 0,1,0],3));
               g.setIndex([0,1,2]);
               const skin = c.voxelHeatDiffusion(g,[{id:"root",position:[0,0,0]},{id:"head",position:[0,1,0]}],{iterations:8});
               return {names:Object.keys(manifest),ikError:ik.error,ikConverged:ik.converged,weights:skin.skinWeight.length,joints:skin.joints};
