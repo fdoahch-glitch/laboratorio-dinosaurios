@@ -37,7 +37,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  `;
  document.body.appendChild(box);
  const $=id=>box.querySelector("#"+id),status=t=>{$("cw-status").textContent=t;};
- let sourceVisible=true,cloneMixer=null,cloneActions=[],selected=null,materialEntries=[],activeMaterial=null,paintTexture=null,painting=false;
+ let sourceVisible=true,cloneMixer=null,cloneMixerRoot=null,cloneActions=[],selected=null,materialEntries=[],activeMaterial=null,paintTexture=null,painting=false;
  function selectLandmark(id){selected=clone.landmarks.find(x=>x.id===id);if(!selected)return;$("cw-landmark").value=id;renderCoords();}
  function renderCoords(){
   const host=$("cw-coords");host.innerHTML="";if(!selected)return;
@@ -73,14 +73,14 @@ export function mountCloneWorkbench(scene,controls,canvas){
   $("cw-export").disabled=false;$("cw-clone").disabled=false;clone.source.visible=false;sourceVisible=false;
   $("cw-report").textContent=JSON.stringify({informeFuente:clone.report,resultado:e.detail},null,2);
   renderLandmarks();refreshMaterials();status("Clon derivado creado. Original intacto y oculto para comparar.");
-  if(cloneMixer){cloneMixer.stopAllAction();cloneMixer.uncacheRoot(clone.work);cloneMixer=null;}
+  if(cloneMixer){cloneMixer.stopAllAction();if(cloneMixerRoot)cloneMixer.uncacheRoot(cloneMixerRoot);cloneMixer=null;cloneMixerRoot=null;}
   cloneActions=[];
   const animationSelect=$("cw-anim");animationSelect.innerHTML="";
   const animationEntries=[...clone.sourceAnimations.map(c=>({clip:c,kind:"Original"})),...clone.cloneAnimations.map(c=>({clip:c,kind:"Procedural"}))];
   animationEntries.forEach((entry,i)=>animationSelect.add(new Option(entry.clip.name+" · "+entry.kind,String(i))));
   animationSelect.disabled=!animationEntries.length;$("cw-play").disabled=!animationEntries.length;
   if(animationEntries.length&&clone.work){
-   cloneMixer=new THREE.AnimationMixer(clone.work);
+   cloneMixerRoot=clone.work;cloneMixer=new THREE.AnimationMixer(cloneMixerRoot);
    cloneActions=animationEntries.map(entry=>cloneMixer.clipAction(entry.clip));
    const preferred=animationEntries.findIndex(x=>/idle/i.test(x.clip.name));
    animationSelect.value=String(preferred>=0?preferred:0);
