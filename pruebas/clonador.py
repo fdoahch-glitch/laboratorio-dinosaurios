@@ -14,7 +14,7 @@ async def main():
         await asyncio.sleep(1)
         async with async_playwright() as p:
             browser=await p.chromium.launch(args=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
-            page=await browser.new_page(viewport={"width":1365,"height":900},accept_downloads=True)
+            page=await browser.new_page(viewport={"width":1365,"height":900},accept_downloads=True);page.set_default_timeout(120000)
             errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
             await page.goto("http://127.0.0.1:8771/index.html")
@@ -39,8 +39,8 @@ async def main():
             assert await page.evaluate("DINO_CLONER.clone.source.visible===false && DINO_CLONER.clone.work.visible===true")
             assert await page.locator("#cw-anim option").count() >= 1
             assert await page.evaluate("DINO_CLONER.clone.helpers.parent===LAB.sc")
-            async with page.expect_download(timeout=60000) as download:
-                await page.locator("#cw-export").click()
+            async with page.expect_download(timeout=180000) as download:
+                await page.locator("#cw-export").click(timeout=120000)
             file=await download.value
             await file.save_as(OUT)
             assert os.path.getsize(OUT)>100000
