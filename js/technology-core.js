@@ -22,7 +22,7 @@ export const SUPPORT_TECHNOLOGIES = Object.freeze({
 
 const CDN = Object.freeze({
   ort:"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.min.mjs",
-  bvh:"https://esm.sh/three-mesh-bvh@0.7.8?bundle&external=three",
+  bvh:"https://esm.sh/three-mesh-bvh@0.7.8?bundle",
   meshopt:"https://esm.sh/meshoptimizer@1.3.0?bundle",
   gltfCore:"https://esm.sh/@gltf-transform/core@4.1.1?bundle",
   gltfFunctions:"https://esm.sh/@gltf-transform/functions@4.1.1?bundle",
