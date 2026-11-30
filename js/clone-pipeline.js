@@ -79,14 +79,14 @@ function silhouetteDescriptor(root){
 function proceduralClips(root,profile){
  const bones=[];root.traverse(o=>{if(o.isBone)bones.push(o);});
  if(!bones.length)return [];
- const skeleton={bones},clips=[],family=profile?.family||"",sauropod=/sauropod/i.test(family),biped=/bípedo|ornitópodo/i.test(family),armored=/tireóforo/i.test(family);
+ const skeleton={bones},clips=[],family=profile?.family||"",sauropod=/saurópodo|sauropod/i.test(family),biped=/bípedo|ornitópodo/i.test(family),armored=/tireóforo/i.test(family);
  const make=(name,targets,amp,duration)=>{const times=[0,duration*.25,duration*.5,duration*.75,duration],tracks=[];
   for(const [id,axis,factor,offset=0] of targets){const bone=findBoneForLandmark(skeleton,{id});if(!bone)continue;const q=new THREE.Quaternion(),values=[];for(let i=0;i<times.length;i++){const phase=i/4*Math.PI*2,angle=Math.sin(phase+offset)*amp*factor;q.setFromAxisAngle(axis,angle);values.push(q.x,q.y,q.z,q.w);}tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+".quaternion",times,values));}
   if(tracks.length)clips.push(new THREE.AnimationClip(name,duration,tracks));
  };
  const X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
- const walkAmp=sauropod?.16:biped?.32:armored?.21:.26,walkTime=sauropod?1.9:biped?.95:armored?1.35:1.2;
- const runAmp=sauropod?.25:biped?.5:armored?.32:.4,runTime=sauropod?1.35:biped?.72:armored?1.05:.9;
+ const walkAmp=sauropod ? 0.16 : biped ? 0.32 : armored ? 0.21 : 0.26,walkTime=sauropod ? 1.9 : biped ? 0.95 : armored ? 1.35 : 1.2;
+ const runAmp=sauropod ? 0.25 : biped ? 0.5 : armored ? 0.32 : 0.4,runTime=sauropod ? 1.35 : biped ? 0.72 : armored ? 1.05 : 0.9;
  const gait=sauropod?[[ "hindL",X,.65,0],["hindR",X,.65,Math.PI],["frontL",X,.55,Math.PI],["frontR",X,.55,0]]:biped?[["hindL",X,1,0],["hindR",X,1,Math.PI],["frontL",X,.55,Math.PI],["frontR",X,.55,0]]:[["hindL",X,.8,0],["hindR",X,.8,Math.PI],["frontL",X,.65,Math.PI],["frontR",X,.65,0]];
  make("Idle_Procedural",[["chest",X,.15],["tail",Y,.2]],.025,2.4);
  make("Walk_Procedural",[["pelvis",X,.5],["tail",Y,.5],["neck",X,.35],["head",X,.2],...gait],walkAmp,walkTime);
