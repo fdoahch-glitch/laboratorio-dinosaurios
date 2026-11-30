@@ -19,6 +19,7 @@ async def main():
             page.on("pageerror",lambda e:errors.append(str(e)))
             await page.goto("http://127.0.0.1:8771/index.html")
             await page.wait_for_function("window.__ok&&window.DINO_CLONER",timeout=60000)
+            await page.get_by_role("button",name="🧬 Clonador GLB").click()
             await page.locator("#cw-file").set_input_files(ASSET)
             await page.locator("#cw-import").click()
             await page.wait_for_function("!document.querySelector('#cw-generate').disabled",timeout=30000)
@@ -76,7 +77,20 @@ async def main():
             static_clone=await page.evaluate("DINO_CLONER.clone.cloneMetadata")
             assert static_clone["rig"]["generatedRigs"]==1,static_clone["rig"]
             assert static_clone["bones"]>=10,static_clone["bones"]
-            print("GLTF EXTERNO + RIG ESTÁTICO: OK",static_clone["bones"],"huesos")
+            count_bones="(()=>{let n=0;DINO_CLONER.clone.work.traverse(o=>{if(o.isBone)n++});return n})()"
+            base_bones=await page.evaluate(count_bones)
+            await page.locator("#cw-add").click()
+            added_bones=await page.evaluate(count_bones)
+            assert added_bones>base_bones,(base_bones,added_bones)
+            await page.locator("#cw-undo").click()
+            assert await page.evaluate(count_bones)==base_bones
+            await page.locator("#cw-redo").click()
+            assert await page.evaluate(count_bones)>base_bones
+            custom_id=await page.locator("#cw-landmark option").last.get_attribute("value")
+            await page.locator("#cw-landmark").select_option(custom_id)
+            await page.locator("#cw-delete").click()
+            assert await page.evaluate(count_bones)==base_bones
+            print("GLTF EXTERNO + RIG ESTÁTICO + EDICIÓN/UNDO DE HUESOS: OK",base_bones,"huesos")
             print("ERRORES:",errors)
             if errors: raise AssertionError(errors)
             await browser.close()
