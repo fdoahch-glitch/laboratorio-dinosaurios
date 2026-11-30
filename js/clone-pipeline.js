@@ -3,7 +3,8 @@
 import * as THREE from "../vendor/three/three.js";
 import { GLTFLoader } from "../vendor/three/loaders/GLTFLoader.js";
 import { GLTFExporter } from "../vendor/three/exporters/GLTFExporter.js";
-import { clone as cloneSkinned } from "../vendor/three/utils/SkeletonUtils.js";\nimport { DinoTechnologyCore } from "./technology-core.js";
+import { clone as cloneSkinned } from "../vendor/three/utils/SkeletonUtils.js";
+import { DinoTechnologyCore } from "./technology-core.js";
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
