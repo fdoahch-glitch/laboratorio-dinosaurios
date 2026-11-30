@@ -17,7 +17,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  <label><input id="cw-ai" type="checkbox"> Usar adaptadores IA registrados (solo con consentimiento)</label>
  <label><input id="cw-rig" type="checkbox" checked> Crear/reparar rig cuando falte</label>
  <progress id="cw-progress" max="100" value="0"></progress><div id="cw-status" class="cw-status">Esperando un modelo.</div>
- <div class="cw-row"><button id="cw-source" disabled>Ver original</button><button id="cw-clone" disabled>Ver clon</button><button id="cw-export" disabled>EXPORTAR CLON GLB</button></div>
+ <div class="cw-row"><button id="cw-source" disabled>Ver original</button><button id="cw-source-download" disabled>Descargar original intacto</button><button id="cw-clone" disabled>Ver clon</button><button id="cw-export" disabled>EXPORTAR CLON GLB</button></div>
  <div class="cw-title">Diagnóstico anatómico y PBR</div><pre id="cw-report">Importa un dinosaurio para obtener el análisis.</pre>
  <div class="cw-title">Editor PBR y pintura de textura UV</div>
  <select id="cw-material" disabled></select>
@@ -64,7 +64,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
   const file=$("cw-file").files?.[0];if(!file){status("Selecciona un archivo primero.");return;}
   try{$("cw-import").disabled=true;$("cw-generate").disabled=true;status("Leyendo y verificando el archivo…");$("cw-progress").value=3;
    const r=await clone.importFile(file);if(clone.source){clone.source.visible=true;sourceVisible=true;}
-   $("cw-report").textContent=reportText(r);$("cw-generate").disabled=false;$("cw-source").disabled=false;status("Original preservado · SHA-256 calculado.");$("cw-progress").value=12;
+   $("cw-report").textContent=reportText(r);$("cw-generate").disabled=false;$("cw-source").disabled=false;$("cw-source-download").disabled=false;status("Original preservado · SHA-256 calculado.");$("cw-progress").value=12;
    const b=new THREE.Box3().setFromObject(clone.source),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3());controls.target.copy(center);const span=Math.max(size.x,size.y,size.z)||3;controls.object.position.copy(center).add(new THREE.Vector3(span*1.7,span*.8,span*1.8));controls.update();
   }catch(e){status("Error de importación: "+e.message);}finally{$("cw-import").disabled=false;}
  };
@@ -77,6 +77,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
   if((clone.sourceAnimations.length||clone.cloneAnimations.length)&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=[...clone.sourceAnimations,...clone.cloneAnimations].map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
  });
  $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon listo · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
+ $("cw-source-download").onclick=()=>{try{clone.exportSource();status("Descarga exacta del archivo fuente iniciada.");}catch(e){status(e.message);}};
  $("cw-source").onclick=()=>{if(clone.source){clone.source.visible=true;if(clone.work)clone.work.visible=false;sourceVisible=true;status("Vista del GLB original.");}};
  $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
  $("cw-export").onclick=async()=>{try{if(clone.helpers)clone.helpers.visible=false;await clone.exportClone();if(clone.helpers)clone.helpers.visible=true;status("Exportación GLB iniciada.");}catch(e){if(clone.helpers)clone.helpers.visible=true;status("Error al exportar: "+e.message);}};
