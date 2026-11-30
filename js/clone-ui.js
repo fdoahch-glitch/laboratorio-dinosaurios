@@ -12,12 +12,12 @@ export function mountCloneWorkbench(scene,controls,canvas){
  </style>
  <h2>Identificador y clonador híbrido</h2>
  <div class="muted">Original inmutable · clon editable · análisis local + adaptadores IA opcionales</div>
- <input id="cw-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+ <input id="cw-file" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.ktx2",multiple>
  <div class="cw-row"><button id="cw-import">IMPORTAR GLB / GLTF</button><button id="cw-generate" class="primary" disabled>GENERAR PROCEDURAL</button></div>
  <label><input id="cw-ai" type="checkbox"> Usar adaptadores IA registrados (solo con consentimiento)</label>
  <label><input id="cw-rig" type="checkbox" checked> Crear/reparar rig cuando falte</label>
  <progress id="cw-progress" max="100" value="0"></progress><div id="cw-status" class="cw-status">Esperando un modelo.</div>
- <div class="cw-row"><button id="cw-source" disabled>Ver original</button><button id="cw-source-download" disabled>Descargar original intacto</button><button id="cw-clone" disabled>Ver clon</button><button id="cw-export" disabled>EXPORTAR CLON GLB</button></div>
+ <div class="cw-row"><button id="cw-source" disabled>Ver original</button><button id="cw-source-download" disabled>Descargar archivo fuente</button><button id="cw-clone" disabled>Ver clon</button><button id="cw-export" disabled>EXPORTAR CLON GLB</button></div>
  <div class="cw-title">Diagnóstico anatómico y PBR</div><pre id="cw-report">Importa un dinosaurio para obtener el análisis.</pre>
  <div class="cw-title">Editor PBR y pintura de textura UV</div>
  <select id="cw-material" disabled></select>
@@ -59,12 +59,12 @@ export function mountCloneWorkbench(scene,controls,canvas){
  }
  function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);$("cw-add").disabled=!clone.work;syncHistory();}
  function syncHistory(){$("cw-undo").disabled=!clone.undoStack.length;$("cw-redo").disabled=!clone.redoStack.length;}
- function reportText(r){return JSON.stringify({archivo:r.file,tamaño:r.bytes,sha256:r.sha256,mallas:r.meshes,detalleMallas:r.meshDetails,vertices:r.vertices,triangulos:Math.round(r.triangles),esqueleto:r.bones,jerarquiaHuesos:r.boneHierarchy,mallasSkinned:r.skinnedMeshes,animaciones:r.clips,materiales:r.materials,texturas:r.textureCount,morphTargets:r.morphTargets,perfil:r.profile},null,2);}
+ function reportText(r){return JSON.stringify({archivo:r.file,tamaño:r.bytes,sha256:r.sha256,dependencias:r.dependencies,mallas:r.meshes,detalleMallas:r.meshDetails,vertices:r.vertices,triangulos:Math.round(r.triangles),esqueleto:r.bones,jerarquiaHuesos:r.boneHierarchy,mallasSkinned:r.skinnedMeshes,animaciones:r.clips,materiales:r.materials,texturas:r.textureCount,morphTargets:r.morphTargets,perfil:r.profile},null,2);}
  $("cw-import").onclick=async()=>{
   const file=$("cw-file").files?.[0];if(!file){status("Selecciona un archivo primero.");return;}
   try{$("cw-import").disabled=true;$("cw-generate").disabled=true;status("Leyendo y verificando el archivo…");$("cw-progress").value=3;
-   const r=await clone.importFile(file);if(window.LAB?.dn?.group)window.LAB.dn.group.visible=false;if(clone.source){clone.source.visible=true;sourceVisible=true;}
-   $("cw-report").textContent=reportText(r);$("cw-generate").disabled=false;$("cw-source").disabled=false;$("cw-source-download").disabled=false;status("Original preservado · SHA-256 calculado.");$("cw-progress").value=12;
+   const r=await clone.importFile(file,[...$("cw-file").files]);if(window.LAB?.dn?.group)window.LAB.dn.group.visible=false;if(clone.source){clone.source.visible=true;sourceVisible=true;}
+   $("cw-report").textContent=reportText(r);$("cw-generate").disabled=false;$("cw-source").disabled=false;$("cw-source-download").disabled=false;status("Fuente preservada · SHA-256 calculado. Si es GLTF externo, selecciona también sus recursos asociados.");$("cw-progress").value=12;
    const b=new THREE.Box3().setFromObject(clone.source),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3());controls.target.copy(center);const span=Math.max(size.x,size.y,size.z)||3;controls.object.position.copy(center).add(new THREE.Vector3(span*1.7,span*.8,span*1.8));controls.update();
   }catch(e){status("Error de importación: "+e.message);}finally{$("cw-import").disabled=false;}
  };
