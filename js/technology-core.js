@@ -1,0 +1,139 @@
+// Núcleo de tecnologías del clonador. Sin servicios externos automáticos ni alteración de la fuente.
+// Los motores/modelos pesados se cargan bajo demanda; los algoritmos locales funcionan en CPU.
+import * as THREE from "../vendor/three/three.js";
+
+export const TECHNOLOGY_MANIFEST = Object.freeze({
+  onnxRuntimeWeb:{id:"onnxRuntimeWeb",kind:"runtime",license:"MIT",mode:"browser-wasm-cpu",requires:"modelo ONNX compatible"},
+  mobileSAM:{id:"mobileSAM",kind:"ai-model",license:"Apache-2.0",mode:"onnx-adapter",requires:"pesos MobileSAM exportados a ONNX"},
+  meshBVH:{id:"meshBVH",kind:"geometry",license:"MIT",mode:"browser",requires:"three-mesh-bvh compatible con Three.js r170"},
+  trimesh:{id:"trimesh",kind:"geometry",license:"MIT",mode:"local-python",requires:"servicio local + trimesh"},
+  quadriFlow:{id:"quadriFlow",kind:"retopology",license:"MIT",mode:"local-engine",requires:"binario QuadriFlow"},
+  instantMeshes:{id:"instantMeshes",kind:"retopology",license:"BSD-3-Clause",mode:"local-engine",requires:"binario Instant Meshes"},
+  rigify:{id:"rigify",kind:"rigging",license:"GPL-2.0-or-later",mode:"blender-local",requires:"Blender + Rigify; plantillas dinosaurio"},
+  voxelHeatDiffusion:{id:"voxelHeatDiffusion",kind:"skinning",license:"MIT",mode:"browser-cpu",requires:"malla y articulaciones"},
+  xatlas:{id:"xatlas",kind:"uv",license:"MIT",mode:"local-engine-or-wasm",requires:"xatlas WASM o servicio local"},
+  gltfTransform:{id:"gltfTransform",kind:"gltf",license:"MIT",mode:"browser",requires:"glTF Transform WebIO"},
+  fabrikIK:{id:"fabrikIK",kind:"animation",license:"MIT",mode:"browser-cpu",requires:"cadena de huesos"},
+  dinoV2:{id:"dinoV2",kind:"ai-model",license:"Apache-2.0",mode:"onnx-adapter",requires:"DINOv2 exportado a ONNX"}
+});
+
+const CDN = Object.freeze({
+  ort:"https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.min.mjs",
+  bvh:"https://esm.sh/three-mesh-bvh@0.7.8?bundle&external=three",
+  meshopt:"https://esm.sh/meshoptimizer@1.3.0?bundle",
+  gltfCore:"https://esm.sh/@gltf-transform/core@4.1.1?bundle",
+  gltfFunctions:"https://esm.sh/@gltf-transform/functions@4.1.1?bundle"
+});
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const v3=p=>new THREE.Vector3(p.x,p.y,p.z);
+const jsonSafe=x=>JSON.parse(JSON.stringify(x));
+
+export class DinoTechnologyCore {
+  constructor(three=THREE,{serviceURL="http://127.0.0.1:8765"}={}) {
+    this.THREE=three; this.serviceURL=serviceURL.replace(/\/$/,"");
+    this.modules=new Map(); this.models=new Map(); this.adapters=new Map();
+    this.status=Object.fromEntries(Object.keys(TECHNOLOGY_MANIFEST).map(k=>[k,{state:"available-on-demand",detail:TECHNOLOGY_MANIFEST[k].requires}]));
+    this.registerBuiltins();
+  }
+  registerBuiltins(){
+    this.adapters.set("voxelHeatDiffusion",{run:(geometry,seeds,options)=>this.voxelHeatDiffusion(geometry,seeds,options)});
+    this.adapters.set("fabrikIK",{run:(points,target,options)=>this.solveFABRIK(points,target,options)});
+  }
+  manifest(){return jsonSafe(TECHNOLOGY_MANIFEST);}
+  report(){return jsonSafe(this.status);}
+  async load(name){
+    if(this.modules.has(name))return this.modules.get(name);
+    const urls={onnxRuntimeWeb:CDN.ort,meshBVH:CDN.bvh,meshoptimizer:CDN.meshopt,gltfTransformCore:CDN.gltfCore,gltfTransformFunctions:CDN.gltfFunctions};
+    const url=urls[name]; if(!url)throw new Error("No existe un módulo web cargable para "+name);
+    const mod=await import(url);this.modules.set(name,mod);
+    this.status[name==="onnxRuntimeWeb"?"onnxRuntimeWeb":name]={state:"loaded",url};
+    return mod;
+  }
+  async loadONNXModel(name,fileOrURL,{executionProviders=["wasm"],graphOptimizationLevel="all"}={}){
+    const ort=await this.load("onnxRuntimeWeb");
+    const source=typeof fileOrURL==="string"?fileOrURL:await fileOrURL.arrayBuffer();
+    const session=await ort.InferenceSession.create(source,{executionProviders,graphOptimizationLevel});
+    this.models.set(name,session);this.status[name]={state:"model-loaded",inputs:session.inputNames,outputs:session.outputNames,providers:executionProviders};
+    return {name,inputs:session.inputNames,outputs:session.outputNames};
+  }
+  async runONNX(name,feeds){
+    const session=this.models.get(name);if(!session)throw new Error("Carga primero el modelo ONNX: "+name);
+    const ort=await this.load("onnxRuntimeWeb");const tensors={};
+    for(const [key,value] of Object.entries(feeds)){
+      tensors[key]=value instanceof ort.Tensor?value:new ort.Tensor(value.type||"float32",value.data,value.dims);
+    }
+    return session.run(tensors);
+  }
+  registerMobileSAM({encoder="mobileSamEncoder",decoder="mobileSamDecoder",decodePrompts}={}){
+    this.adapters.set("mobileSAM",{run:async({imageTensor,promptTensors})=>{
+      const enc=await this.runONNX(encoder,imageTensor);const merged={...enc,...promptTensors};
+      const out=await this.runONNX(decoder,merged);
+      return typeof decodePrompts==="function"?decodePrompts(out):out;
+    }});
+    this.status.mobileSAM={state:"adapter-ready",models:[encoder,decoder],note:"requiere pesos ONNX MobileSAM compatibles; segmenta imágenes de referencia, no mallas 3D directamente"};
+  }
+  registerDinoV2({model="dinoV2",outputName=null}={}){
+    this.adapters.set("dinoV2",{run:async feeds=>{
+      const out=await this.runONNX(model,feeds);const key=outputName||Object.keys(out)[0];return out[key];
+    }});
+    this.status.dinoV2={state:"adapter-ready",model,note:"requiere pesos DINOv2 ONNX; devuelve descriptores visuales, no clasificación taxonómica automática"};
+  }
+  async buildMeshBVH(mesh,{maxLeafSize=10}={}){
+    if(!mesh?.isMesh||!mesh.geometry)throw new Error("Selecciona una malla válida");
+    const mod=await this.load("meshBVH");
+    if(typeof mod.MeshBVH!=="function")throw new Error("La versión cargada no expone MeshBVH");
+    mesh.geometry.boundsTree?.dispose?.();
+    mesh.geometry.boundsTree=new mod.MeshBVH(mesh.geometry,{maxLeafSize});
+    this.status.meshBVH={state:"active",mesh:mesh.name||mesh.uuid,triangles:mesh.geometry.index?mesh.geometry.index.count/3:mesh.geometry.attributes.position.count/3};
+    return mesh.geometry.boundsTree;
+  }
+  async optimizeGLB(buffer,{preserveNamed=true,meshopt=true}={}){
+    const core=await this.load("gltfTransformCore"),fn=await this.load("gltfTransformFunctions");
+    const io=new core.WebIO();const doc=await io.readBinary(new Uint8Array(buffer));
+    if(meshopt){const encoderModule=await this.load("meshoptimizer");await encoderModule.MeshoptEncoder.ready;doc.setLogger?.({warn(){},info(){},debug(){},error(){}});this.status.meshoptimizer={state:"loaded",detail:"MeshoptEncoder listo; optimización no destructiva aplicada solo a copia de exportación"};}
+    if(fn.dedup)await doc.transform(fn.dedup());
+    if(fn.prune)await doc.transform(fn.prune({keepAttributes:true,keepLeaves:true}));
+    if(preserveNamed&&fn.keepUniqueNames)await doc.transform(fn.keepUniqueNames());
+    const out=await io.writeBinary(doc);return out.buffer.slice(out.byteOffset,out.byteOffset+out.byteLength);
+  }
+  async localEngine(engine,operation,payload,{timeout=120000}={}){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+    try{
+      const response=await fetch(this.serviceURL+"/api/"+engine+"/"+operation,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
+      if(!response.ok)throw new Error(engine+" "+operation+": "+response.status+" "+(await response.text()).slice(0,400));
+      return await response.json();
+    }catch(e){if(e.name==="AbortError")throw new Error("Tiempo agotado en "+engine+"/"+operation);throw new Error("Motor local "+engine+" no disponible: "+e.message);}
+    finally{clearTimeout(timer);}
+  }
+  async analyzeWithTrimesh(glbBase64){return this.localEngine("trimesh","analyze",{glbBase64});}
+  async remeshQuadriFlow(glbBase64,options={}){return this.localEngine("quadriFlow","remesh",{glbBase64,options});}
+  async remeshInstantMeshes(glbBase64,options={}){return this.localEngine("instantMeshes","remesh",{glbBase64,options});}
+  async unwrapXAtlas(glbBase64,options={}){return this.localEngine("xatlas","unwrap",{glbBase64,options});}
+  async rigifyDinosaur(glbBase64,profile,options={}){return this.localEngine("rigify","rig",{glbBase64,profile,options});}
+  voxelHeatDiffusion(geometry,seeds,{iterations=48,heat=0.92,maxInfluences=4}={}){
+    const pos=geometry?.attributes?.position,index=geometry?.index;
+    if(!pos||!seeds?.length)throw new Error("Se requieren vértices y semillas de articulaciones");
+    const count=pos.count,adj=Array.from({length:count},()=>new Set());
+    if(index){const a=index.array;for(let i=0;i<a.length;i+=3){const tri=[a[i],a[i+1],a[i+2]];for(let e=0;e<3;e++){const u=tri[e],w=tri[(e+1)%3];adj[u].add(w);adj[w].add(u);}}}
+    else for(let i=0;i+2<count;i+=3){for(let e=0;e<3;e++){const u=i+e,w=i+(e+1)%3;adj[u].add(w);adj[w].add(u);}}
+    const values=seeds.map(seed=>{const field=new Float32Array(count);const source=new THREE.Vector3(...seed.position);let nearest=-1,dist=Infinity;const p=new THREE.Vector3();for(let i=0;i<count;i++){p.fromBufferAttribute(pos,i);const d=p.distanceToSquared(source);if(d<dist){dist=d;nearest=i;}}if(nearest>=0)field[nearest]=1;
+      const next=new Float32Array(count);for(let it=0;it<iterations;it++){for(let i=0;i<count;i++){const ns=adj[i];if(!ns.size){next[i]=field[i];continue;}let sum=0;for(const j of ns)sum+=field[j];next[i]=Math.max(field[i],heat*sum/ns.size);}field.set(next);}return {id:seed.id,field};});
+    const indices=new Uint16Array(count*maxInfluences),weights=new Float32Array(count*maxInfluences);
+    for(let i=0;i<count;i++){const ranked=values.map((x,k)=>({k,w:x.field[i]})).sort((a,b)=>b.w-a.w).slice(0,maxInfluences);let total=ranked.reduce((s,x)=>s+x.w,0);if(total<=1e-8){ranked.length=0;ranked.push({k:0,w:1});total=1;}ranked.forEach((x,j)=>{indices[i*maxInfluences+j]=x.k;weights[i*maxInfluences+j]=x.w/total;});}
+    return {skinIndex:indices,skinWeight:weights,joints:seeds.map(x=>x.id),method:"diffusion de calor sobre grafo de vértices",iterations};
+  }
+  solveFABRIK(points,target,{iterations=24,tolerance=1e-4}={}){
+    if(!Array.isArray(points)||points.length<2)throw new Error("FABRIK necesita una cadena de al menos dos puntos");
+    const p=points.map(x=>new THREE.Vector3(...x)),goal=new THREE.Vector3(...target),lengths=p.slice(1).map((x,i)=>x.distanceTo(p[i])),total=lengths.reduce((a,b)=>a+b,0),root=p[0].clone();
+    if(goal.distanceTo(root)>=total){const dir=goal.clone().sub(root).normalize();for(let i=1;i<p.length;i++)p[i]=p[i-1].clone().addScaledVector(dir,lengths[i-1]);}
+    else for(let it=0;it<iterations&&p[p.length-1].distanceTo(goal)>tolerance;it++){
+      p[p.length-1].copy(goal);for(let i=p.length-2;i>=0;i--){const d=p[i].clone().sub(p[i+1]).normalize();p[i].copy(p[i+1]).addScaledVector(d,lengths[i]);}
+      p[0].copy(root);for(let i=1;i<p.length;i++){const d=p[i].clone().sub(p[i-1]).normalize();p[i].copy(p[i-1]).addScaledVector(d,lengths[i-1]);}
+    }
+    return {points:p.map(x=>x.toArray()),converged:p[p.length-1].distanceTo(goal)<=tolerance,error:p[p.length-1].distanceTo(goal),iterations};
+  }
+  async run(name,args){const adapter=this.adapters.get(name);if(!adapter)throw new Error("Tecnología no configurada: "+name);return adapter.run(args);}
+  dispose(){for(const s of this.models.values())s.release?.();this.models.clear();this.modules.clear();}
+}
+
+export function createDinoTechnologyCore(options){return new DinoTechnologyCore(THREE,options);}
