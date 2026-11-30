@@ -119,6 +119,35 @@ function addGeneratedRig(mesh,landmarks,profile){
  mesh.parent.add(skinned);mesh.visible=false;const skeleton=new THREE.Skeleton(bones);skinned.add(rootBone);skinned.bind(skeleton);skinned.normalizeSkinWeights();
  return {added:true,mesh:skinned,bones:bones.length,method:"pesos geométricos por proximidad a articulaciones (requiere revisión)"};
 }
+
+function augmentJawRig(work,landmarks){
+ const jaw=landmarks.find(x=>x.id==="jaw");if(!jaw)return {added:false,reason:"No existe landmark de mandíbula"};
+ const info=collect(work),skinned=info.meshes.filter(m=>m.isSkinnedMesh);if(!skinned.length)return {added:false,reason:"No hay malla skinned para asignar pesos"};
+ const done=new Set();let added=0,weighted=0,existing=0;
+ for(const mesh of skinned){const skeleton=mesh.skeleton;if(done.has(skeleton))continue;done.add(skeleton);
+  if(skeleton.bones.some(b=>/jaw|mandib|lower.?jaw/i.test(b.name))){existing++;continue;}
+  const parent=skeleton.bones.find(b=>/facial|head|skull|cranium/i.test(b.name))||skeleton.bones[0];
+  if(!parent)continue;
+  const worldPoint=new THREE.Vector3(...jaw.position),local=parent.worldToLocal(worldPoint.clone());
+  const bone=new THREE.Bone();bone.name="Clone_jaw";parent.add(bone);bone.position.copy(local);
+  work.updateMatrixWorld(true);bone.updateMatrixWorld(true);
+  const index=skeleton.bones.length;skeleton.bones.push(bone);skeleton.boneInverses.push(bone.matrixWorld.clone().invert());skeleton.init();
+  let g=mesh.geometry.clone();mesh.geometry=g;
+  const si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
+  if(si&&sw){mesh.updateMatrixWorld(true);const v=new THREE.Vector3(),idx=si.array.slice(),weights=sw.array.slice(),box=boundsOf(work).size,radius=Math.max(box.x,box.y,box.z)*.095;
+   for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;
+    const influence=clamp((1-d/(radius*1.5))*.62,0,.62);if(influence<.03)continue;
+    const off=i*4;let slot=0;for(let j=1;j<4;j++)if(weights[off+j]<weights[off+slot])slot=j;
+    idx[off+slot]=index;weights[off+slot]=Math.max(weights[off+slot],influence);
+    const sum=weights[off]+weights[off+1]+weights[off+2]+weights[off+3]||1;for(let j=0;j<4;j++)weights[off+j]/=sum;weighted++;
+   }
+   g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));mesh.normalizeSkinWeights();
+  }
+  added++;
+ }
+ return {added:added>0,bonesAdded:added,existingJawRigs:existing,verticesWeighted:weighted,method:"jaw auxiliar con pesos por proximidad; requiere revisión/pintura"};
+}
+
 function createRig(work,landmarks,profile){
  const info=collect(work),existing=info.meshes.filter(m=>m.isSkinnedMesh);
  if(existing.length)return {added:false,preserved:true,reason:"Se preservó el rig existente",bones:info.bones.length};
@@ -173,12 +202,13 @@ export class HybridDinoCloner extends EventTarget{
    if(useAI&&this.aiAdapters.length){for(const adapter of this.aiAdapters){try{ai.push(await adapter.analyze({root:this.work,profile:this.profile,landmarks:this.landmarks,report:this.report}));}catch(e){ai.push({adapter:adapter.name,error:e.message});}}}
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"rig",value:52,label:"Preservando o construyendo rig"}}));
    const rig=autoRig?createRig(this.work,this.landmarks,this.profile):{added:false,reason:"Rig automático desactivado"};
+   const jawRig=autoRig&&rig.preserved?augmentJawRig(this.work,this.landmarks):{added:false,reason:"Mandíbula incluida en el rig generado o rig automático desactivado"};
    const segmentation=segmentByLandmarks(this.work,this.landmarks),silhouettes=silhouetteDescriptor(this.work);
    this.cloneAnimations=proceduralClips(this.work);
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"materiales",value:72,label:"Clonando materiales PBR y texturas"}}));
    this.helpers=addLandmarkHelpers(this.work,this.landmarks);
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"validacion",value:90,label:"Validando clon y animaciones"}}));
-   const out=collect(this.work);this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,segmentation,silhouettes,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
+   const out=collect(this.work);this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,jawRig,segmentation,silhouettes,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
    this.undoStack=[];this.redoStack=[];this.scene.add(this.work);this.dispatchEvent(new CustomEvent("generated",{detail:this.cloneReport}));
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"done",value:100,label:"Clon de trabajo creado"}}));return this.cloneReport;
   }finally{this.busy=false;}
