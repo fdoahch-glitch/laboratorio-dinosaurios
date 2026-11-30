@@ -68,7 +68,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
   const hit=ray.intersectObjects(clone.helpers.children,false)[0];if(hit?.object?.userData?.landmarkId)selectLandmark(hit.object.userData.landmarkId);
  });
  // El reloj del laboratorio invoca este método para mantener los clips del GLB importado.
- window.DINO_CLONER={clone,selectLandmark,update(dt){if(cloneMixer&&clone.work?.visible)cloneMixer.update(dt);},toggle(){box.classList.toggle("open");},get visible(){return box.classList.contains("open");}};
- $("cw-ai").disabled=true;$("cw-ai").title="No hay adaptadores IA registrados. El motor local de geometría sigue disponible; un adaptador se conecta mediante DINO_CLONER.clone.registerAIAdapter().";\n const toggle=document.createElement("button");toggle.textContent="🧬 Clonador GLB";toggle.style.cssText="position:fixed;left:8px;top:8px;z-index:9;background:#087d69;color:white;border:1px solid #65d7bf;border-radius:9px;padding:8px 11px;font-weight:700";toggle.onclick=()=>box.classList.toggle("open");document.body.appendChild(toggle);
+ window.DINO_CLONER={clone,selectLandmark,registerAIAdapter(adapter){clone.registerAIAdapter(adapter);$("cw-ai").disabled=false;},update(dt){if(cloneMixer&&clone.work?.visible)cloneMixer.update(dt);},toggle(){box.classList.toggle("open");},get visible(){return box.classList.contains("open");}};
+ $("cw-ai").disabled=clone.aiAdapters.length===0;$("cw-ai").title="Activa esta opción después de registrar un adaptador IA compatible. El análisis geométrico local siempre funciona sin IA externa.";\n const toggle=document.createElement("button");toggle.textContent="🧬 Clonador GLB";toggle.style.cssText="position:fixed;left:8px;top:8px;z-index:9;background:#087d69;color:white;border:1px solid #65d7bf;border-radius:9px;padding:8px 11px;font-weight:700";toggle.onclick=()=>box.classList.toggle("open");document.body.appendChild(toggle);
  return clone;
 }
