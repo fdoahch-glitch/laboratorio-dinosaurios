@@ -95,7 +95,7 @@ function proceduralClips(root){
 }
 
 function cloneMaterials(root){
- root.traverse(o=>{if(!o.isMesh||!o.material)return;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();});
+ root.traverse(o=>{if(!o.isMesh||!o.material)return;const copy=m=>{const n=m.clone();for(const k of Object.keys(n)){if(n[k]?.isTexture)n[k]=n[k].clone();}return n;};o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);});
 }
 function addGeneratedRig(mesh,landmarks,profile){
  const g=mesh.geometry?.clone();if(!g?.attributes?.position||mesh.isSkinnedMesh)return {added:false,reason:"La malla ya está skinned o no tiene posiciones"};
@@ -143,7 +143,8 @@ function reparentRigLandmark(work,lm,parentId){
  if(!parent||parent===bone)return false;
  const abs=bone.userData.meshLocalPosition||mesh.worldToLocal(new THREE.Vector3(...lm.position));parent.add(bone);bone.position.copy(abs).sub(parent.userData.meshLocalPosition||new THREE.Vector3());work.updateMatrixWorld(true);mesh.skeleton.update();return true;
 }
-\nfunction addLandmarkHelpers(work,landmarks){
+
+function addLandmarkHelpers(work,landmarks){
  const group=new THREE.Group();group.name="CloneRigLandmarks";
  const geo=new THREE.SphereGeometry(1,10,8);
  for(const lm of landmarks){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:lm.id==="jaw"?0xffb52e:0x29b6f6,depthTest:false}));m.name="Landmark_"+lm.id;m.position.fromArray(lm.position);m.scale.setScalar(.025);m.userData.landmarkId=lm.id;group.add(m);}
