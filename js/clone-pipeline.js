@@ -9,6 +9,8 @@ import { DinoTechnologyCore } from "./technology-core.js";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
 const boundsOf=o=>{o.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(o);return {box:b,size:b.getSize(vec(0,0,0)),center:b.getCenter(vec(0,0,0))}};
+const bufferToBase64=buffer=>{const bytes=new Uint8Array(buffer);let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));return btoa(binary);};
+const base64ToBuffer=value=>{const binary=atob(value),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes.buffer;};
 const hashBuffer=async buffer=>{if(!crypto?.subtle)return "SHA-256 no disponible";const h=await crypto.subtle.digest("SHA-256",buffer);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("");};
 const materialMaps=m=>({baseColor:!!m.map,normal:!!m.normalMap,roughness:!!m.roughnessMap,metallic:!!m.metalnessMap,ao:!!m.aoMap,emissive:!!m.emissiveMap,alpha:!!m.alphaMap});
 const boneName=b=>(b.name||"").toLowerCase();
@@ -278,6 +280,21 @@ export class HybridDinoCloner extends EventTarget{
  registerDinoV2(options={}){this.technologyCore.registerDinoV2(options);return this.technologyCore.status.dinoV2;}
  runTechnology(name,args){return this.technologyCore.run(name,args);}
  runTechnologyPlan(steps,options={}){return this.technologyCore.runPlan(steps,options);}
+ exportWorkingCopyBuffer(){if(!this.work)throw new Error("No hay clon de trabajo");return new Promise((resolve,reject)=>new GLTFExporter().parse(this.work,resolve,reject,{binary:true,animations:[...this.sourceAnimations,...this.cloneAnimations],onlyVisible:true}));}
+ async runLocalEngineOnClone(engine,options={}){
+  if(!this.work)throw new Error("Genera primero una copia editable");
+  const buffer=await this.exportWorkingCopyBuffer(),glbBase64=bufferToBase64(buffer);
+  const result=await this.technologyCore.run(engine,{glbBase64,profile:this.profile,options});
+  if(result?.glbBase64){
+   const parsed=await new GLTFLoader().parseAsync(base64ToBuffer(result.glbBase64),"");
+   const replacement=parsed.scene;replacement.name="PROCEDURAL_CLONE_"+this.sourceFileName;replacement.userData={...this.work.userData,lastEngine:engine};
+   this.scene.remove(this.work);disposeTree(this.work);this.work=replacement;this.cloneAnimations=parsed.animations||[];this.scene.add(this.work);
+   if(this.cloneReport){this.cloneReport.lastGeometryEngine=engine;this.cloneReport.lastGeometryResult={...result,glbBase64:undefined};this.cloneReport.fidelity=fidelityReport(this.source,this.work);}
+   return {...result,glbBase64:undefined,applied:true};
+  }
+  if(this.cloneReport)this.cloneReport.lastAnalysis={engine,...result};
+  return result;
+ }
  solveIK(points,target,options={}){return this.technologyCore.solveFABRIK(points,target,options);}
  transferWeightsByHeat(geometry,seeds,options={}){return this.technologyCore.voxelHeatDiffusion(geometry,seeds,options);}
  async buildSurfaceAcceleration(mesh,options={}){return this.technologyCore.buildMeshBVH(mesh,options);}
