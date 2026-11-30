@@ -38,7 +38,7 @@ async def main():
             await page.wait_for_timeout(2000)
             print("IMPORT STATUS:", await page.locator(".cw-status").inner_text())
             print("IMPORT BUTTON DISABLED:", await page.locator("#cw-generate").is_disabled())
-            await page.wait_for_function("!document.querySelector('#cw-generate').disabled",timeout=30000)
+            assert not await page.locator("#cw-generate").is_disabled(), import_state if "import_state" in locals() else "generate button remained disabled"
             meta=await page.evaluate("DINO_CLONER.clone.sourceMetadata")
             DINO_LANDMARKS = await page.evaluate("DINO_CLONER.clone.landmarks")
             assert meta["sha256"] and meta["bones"]>0 and meta["textureCount"]>0,meta
