@@ -3,7 +3,7 @@
 import * as THREE from "../vendor/three/three.js";
 import { GLTFLoader } from "../vendor/three/loaders/GLTFLoader.js";
 import { GLTFExporter } from "../vendor/three/exporters/GLTFExporter.js";
-import { clone as cloneSkinned } from "../vendor/three/utils/SkeletonUtils.js";
+import { clone as cloneSkinned } from "../vendor/three/utils/SkeletonUtils.js";\nimport { DinoTechnologyCore } from "./technology-core.js";
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -269,8 +269,17 @@ function addLandmarkHelpers(scene,work,landmarks){
 }
 
 export class HybridDinoCloner extends EventTarget{
- constructor(scene){super();this.scene=scene;this.source=null;this.work=null;this.sourceBuffer=null;this.sourceHash=null;this.sourceFileName=null;this.sourceUrl=null;this.dependencyUrls=[];this.sourceDependencies=[];this.profile=null;this.landmarks=[];this.report=null;this.helpers=null;this.aiAdapters=[];this.undoStack=[];this.redoStack=[];this.busy=false;this.sourceAnimations=[];this.cloneAnimations=[];}
+ constructor(scene){super();this.scene=scene;this.technologyCore=new DinoTechnologyCore(THREE);this.source=null;this.work=null;this.sourceBuffer=null;this.sourceHash=null;this.sourceFileName=null;this.sourceUrl=null;this.dependencyUrls=[];this.sourceDependencies=[];this.profile=null;this.landmarks=[];this.report=null;this.helpers=null;this.aiAdapters=[];this.undoStack=[];this.redoStack=[];this.busy=false;this.sourceAnimations=[];this.cloneAnimations=[];}
  registerAIAdapter(adapter){if(!adapter||typeof adapter.analyze!=="function")throw new Error("Adaptador IA inválido");this.aiAdapters.push(adapter);}
+ async loadAIModel(name,fileOrURL,options={}){return this.technologyCore.loadONNXModel(name,fileOrURL,options);}
+ registerMobileSAM(options={}){this.technologyCore.registerMobileSAM(options);return this.technologyCore.status.mobileSAM;}
+ registerDinoV2(options={}){this.technologyCore.registerDinoV2(options);return this.technologyCore.status.dinoV2;}
+ runTechnology(name,args){return this.technologyCore.run(name,args);}
+ solveIK(points,target,options={}){return this.technologyCore.solveFABRIK(points,target,options);}
+ transferWeightsByHeat(geometry,seeds,options={}){return this.technologyCore.voxelHeatDiffusion(geometry,seeds,options);}
+ async buildSurfaceAcceleration(mesh,options={}){return this.technologyCore.buildMeshBVH(mesh,options);}
+ async optimizeCloneGLB(buffer,options={}){return this.technologyCore.optimizeGLB(buffer,options);}
+ get technologyReport(){return this.technologyCore.report();}
  async importFile(file, companionFiles=[]){
   if(!file||!(/\.glb$/i.test(file.name)||/\.gltf$/i.test(file.name)||file.type.includes("gltf")))throw new Error("Selecciona un archivo GLB o GLTF válido");
   this.#clear();this.sourceFileName=file.name;const buffer=await file.arrayBuffer();this.sourceBuffer=buffer.slice(0);this.sourceHash=await hashBuffer(buffer);this.sourceUrl=URL.createObjectURL(new Blob([buffer],{type:file.name.toLowerCase().endsWith(".glb")?"model/gltf-binary":"model/gltf+json"}));
@@ -302,7 +311,7 @@ export class HybridDinoCloner extends EventTarget{
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"materiales",value:72,label:"Clonando materiales PBR y texturas"}}));
    this.helpers=addLandmarkHelpers(this.scene,this.work,this.landmarks);
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"validacion",value:90,label:"Validando clon y animaciones"}}));
-   const out=collect(this.work),boneLandmarkMap=Object.fromEntries(this.landmarks.map(l=>[l.id,findBoneForLandmark({bones:out.bones},l)?.name||null])),fidelity=fidelityReport(this.source,this.work);this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,jawRig,boneLandmarkMap,segmentation,silhouettes,fidelity,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
+   const out=collect(this.work),boneLandmarkMap=Object.fromEntries(this.landmarks.map(l=>[l.id,findBoneForLandmark({bones:out.bones},l)?.name||null])),fidelity=fidelityReport(this.source,this.work);this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,technologies:this.technologyCore.report(),rig,jawRig,boneLandmarkMap,segmentation,silhouettes,fidelity,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
    this.undoStack=[];this.redoStack=[];this.scene.add(this.work);this.dispatchEvent(new CustomEvent("generated",{detail:this.cloneReport}));
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"done",value:100,label:"Clon de trabajo creado"}}));return this.cloneReport;
   }finally{this.busy=false;}
