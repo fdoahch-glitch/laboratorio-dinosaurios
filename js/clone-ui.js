@@ -25,7 +25,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  <label><span>Rugosidad</span><input id="cw-roughness" type="range" min="0" max="1" step="0.01" value="0.8" disabled></label>
  <label><span>Metallic</span><input id="cw-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label>
  <label><span>Pincel</span><input id="cw-brushcolor" type="color" value="#ffffff"><input id="cw-brushsize" type="range" min="2" max="90" value="18"></label>
- <canvas id="cw-paint" width="512" height="512" style="display:block;width:100%;max-height:220px;object-fit:contain;background:#fff;border:1px solid #54717c;border-radius:8px;touch-action:none"></canvas>
+ <canvas id="cw-paint" width="512" height="512" style="display:block;width:100%;max-width:220px;height:220px;margin:auto;object-fit:contain;background:#fff;border:1px solid #54717c;border-radius:8px;touch-action:none"></canvas>
  <div class="muted">Pintura 2D sobre el mapa UV base color seleccionado. Se conserva el mapa original del archivo fuente.</div>
  <div class="cw-title">Animaciones preservadas y generadas</div><div class="cw-row"><select id="cw-anim" disabled></select><button id="cw-play" disabled>Reproducir</button></div>
  <div class="cw-title">Editor de puntos del rig</div>
