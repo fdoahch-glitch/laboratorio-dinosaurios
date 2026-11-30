@@ -85,7 +85,7 @@ export class DinoTechnologyCore {
   }
   async loadONNXModel(name,fileOrURL,{executionProviders=["wasm"],graphOptimizationLevel="all"}={}){
     const ort=await this.load("onnxRuntimeWeb");
-    const source=typeof fileOrURL==="string"?fileOrURL:await fileOrURL.arrayBuffer();
+    const source=typeof fileOrURL==="string"?fileOrURL:(fileOrURL instanceof ArrayBuffer||ArrayBuffer.isView(fileOrURL))?fileOrURL:await fileOrURL.arrayBuffer();
     const session=await ort.InferenceSession.create(source,{executionProviders,graphOptimizationLevel});
     this.models.set(name,session);this.status[name]={state:"model-loaded",inputs:session.inputNames,outputs:session.outputNames,providers:executionProviders};
     return {name,inputs:session.inputNames,outputs:session.outputNames};
