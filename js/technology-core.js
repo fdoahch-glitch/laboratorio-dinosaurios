@@ -14,7 +14,9 @@ export const TECHNOLOGY_MANIFEST = Object.freeze({
   xatlas:{id:"xatlas",kind:"uv",license:"MIT",mode:"local-engine-or-wasm",requires:"xatlas WASM o servicio local"},
   gltfTransform:{id:"gltfTransform",kind:"gltf",license:"MIT",mode:"browser",requires:"glTF Transform WebIO"},
   fabrikIK:{id:"fabrikIK",kind:"animation",license:"MIT",mode:"browser-cpu",requires:"cadena de huesos"},
-  dinoV2:{id:"dinoV2",kind:"ai-model",license:"Apache-2.0",mode:"onnx-adapter",requires:"DINOv2 exportado a ONNX"},
+  dinoV2:{id:"dinoV2",kind:"ai-model",license:"Apache-2.0",mode:"transformersjs-onnx",requires:"DINOv2 Small cuantizado q4"}
+});
+export const SUPPORT_TECHNOLOGIES = Object.freeze({
   meshoptimizer:{id:"meshoptimizer",kind:"optimization",license:"MIT",mode:"browser-wasm",requires:"MeshoptEncoder/Decoder WASM"}
 });
 
@@ -35,7 +37,7 @@ export class DinoTechnologyCore {
   constructor(three=THREE,{serviceURL="http://127.0.0.1:8765"}={}) {
     this.THREE=three; this.serviceURL=serviceURL.replace(/\/$/,"");
     this.modules=new Map(); this.models=new Map(); this.adapters=new Map(); this.aiPipelines=new Map();
-    this.status=Object.fromEntries(Object.keys(TECHNOLOGY_MANIFEST).map(k=>[k,{state:"available-on-demand",detail:TECHNOLOGY_MANIFEST[k].requires}]));
+    this.status=Object.fromEntries([...Object.entries(TECHNOLOGY_MANIFEST),...Object.entries(SUPPORT_TECHNOLOGIES)].map(([k,v])=>[k,{state:"available-on-demand",detail:v.requires}]));
     this.registerBuiltins();
   }
   registerBuiltins(){
