@@ -37,7 +37,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  }
  function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);$("cw-add").disabled=!clone.work;syncHistory();}
  function syncHistory(){$("cw-undo").disabled=!clone.undoStack.length;$("cw-redo").disabled=!clone.redoStack.length;}
- function reportText(r){return JSON.stringify({archivo:r.file,tamaño:r.bytes,sha256:r.sha256,mallas:r.meshes,vertices:r.vertices,triangulos:Math.round(r.triangles),esqueleto:r.bones,mallasSkinned:r.skinnedMeshes,animaciones:r.clips,materiales:r.materials,texturas:r.textureCount,morphTargets:r.morphTargets,perfil:r.profile},null,2);}
+ function reportText(r){return JSON.stringify({archivo:r.file,tamaño:r.bytes,sha256:r.sha256,mallas:r.meshes,detalleMallas:r.meshDetails,vertices:r.vertices,triangulos:Math.round(r.triangles),esqueleto:r.bones,jerarquiaHuesos:r.boneHierarchy,mallasSkinned:r.skinnedMeshes,animaciones:r.clips,materiales:r.materials,texturas:r.textureCount,morphTargets:r.morphTargets,perfil:r.profile},null,2);}
  $("cw-import").onclick=async()=>{
   const file=$("cw-file").files?.[0];if(!file){status("Selecciona un archivo primero.");return;}
   try{$("cw-import").disabled=true;$("cw-generate").disabled=true;status("Leyendo y verificando el archivo…");$("cw-progress").value=3;
