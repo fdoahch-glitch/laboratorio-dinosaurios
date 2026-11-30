@@ -103,6 +103,7 @@ export class DinoTechnologyCore {
     if(typeof mod.MeshBVH!=="function")throw new Error("La versión cargada no expone MeshBVH");
     mesh.geometry.boundsTree?.dispose?.();
     mesh.geometry.boundsTree=new mod.MeshBVH(mesh.geometry,{maxLeafSize});
+    if(typeof mod.acceleratedRaycast==="function")mesh.raycast=mod.acceleratedRaycast;
     this.status.meshBVH={state:"active",mesh:mesh.name||mesh.uuid,triangles:mesh.geometry.index?mesh.geometry.index.count/3:mesh.geometry.attributes.position.count/3};
     return mesh.geometry.boundsTree;
   }
