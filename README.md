@@ -29,9 +29,10 @@ En el laboratorio aparece el botón **🧬 Clonador GLB**. Permite importar un G
 - La copia clona jerarquía, mallas, esqueleto skinned y materiales; las texturas se clonan para evitar compartir estado mutable.
 - El perfil anatómico local estima familia, ejes, proporciones y confianza. Se generan descriptores de silueta y una segmentación espacial inicial por landmarks.
 - Si el GLB ya tiene skinning, se conserva. Si falta mandíbula, se añade un hueso auxiliar y pesos iniciales por proximidad en torno al landmark inferior/frontal; requieren revisión. Si no existe rig, el núcleo crea una plantilla inicial y pesos geométricos en la malla compatible de mayor densidad.
-- El editor permite seleccionar puntos, mover XYZ, espejar, reparentar, añadir puntos personalizados, eliminar puntos personalizados y deshacer/rehacer. Los landmarks del rig generado se sincronizan con sus huesos.
+- El editor permite seleccionar puntos, mover XYZ, espejar, reparentar, añadir puntos personalizados, eliminar puntos personalizados y deshacer/rehacer. Los landmarks se sincronizan con los huesos generados y se mapean a huesos existentes cuando los nombres permiten una coincidencia.
 - Se conservan clips originales y se crean ciclos procedurales auxiliares cuando el clon recibió el rig generado.
-- La exportación genera un GLB descargable con la copia de trabajo, materiales y animaciones disponibles.
+- El editor PBR permite cambiar color base, roughness y metallic, y pintar directamente el mapa UV Base Color en una capa de textura independiente. Los demás mapas PBR se conservan.
+- La exportación genera un GLB descargable con la copia de trabajo, materiales, textura pintada y animaciones disponibles.
 - Los adaptadores IA son opcionales y desacoplados. Se registran desde `window.DINO_CLONER.registerAIAdapter({name, analyze})`; no se envía el GLB a servicios externos automáticamente. Sin adaptadores, el análisis local determinista sigue funcionando.
 - Prueba automatizada añadida: `python3 pruebas/clonador.py` (requiere Playwright, Chromium y `assets/gonkoken.glb`).
 
