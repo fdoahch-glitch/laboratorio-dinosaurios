@@ -1,3 +1,4 @@
 # Motores Python opcionales del servicio local DinoLabTech
 trimesh>=4.4,<5
 xatlas>=0.0.9
+Pillow>=10
