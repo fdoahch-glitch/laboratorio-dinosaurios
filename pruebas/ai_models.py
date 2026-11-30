@@ -29,7 +29,7 @@ async def main():
               ctx.beginPath();ctx.arc(220,95,28,0,Math.PI*2);ctx.fill();
               const dino=await core.loadDinoV2({dtype:"q4",device:"wasm"});
               const features=await core.extractDinoV2Features(canvas);
-              if(!features?.data?.length)throw new Error("DINOv2 no devolvió descriptores");
+              if(!features?.data?.length||features.data.length!==384||features.dims[1]!==384)throw new Error("DINOv2 no devolvió descriptor global 384D");
               const sam=await core.loadMobileSAM();
               const mask=await core.segmentImageWithMobileSAM(canvas,{points:[{x:160,y:120}]});
               if(!mask?.mask?.length||mask.width!==320||mask.height!==240)throw new Error("MobileSAM no devolvió máscara de tamaño original");
