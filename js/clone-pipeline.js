@@ -141,7 +141,7 @@ function augmentJawRig(work,landmarks){
    if(jawIndex>=0)existing++;
    else{
     const parent=skeleton.bones.find(b=>/facial|head|skull|cranium/i.test(b.name))||skeleton.bones[0];if(!parent)continue;
-    const local=parent.worldToLocal(worldPoint.clone()),bone=new THREE.Bone();bone.name="Clone_jaw";parent.add(bone);bone.position.copy(local);
+    const local=parent.worldToLocal(worldPoint.clone()),bone=new THREE.Bone();bone.name="Clone_jaw";bone.userData.landmarkId="jaw";parent.add(bone);bone.position.copy(local);
     work.updateMatrixWorld(true);bone.updateMatrixWorld(true);
     jawIndex=skeleton.bones.length;skeleton.bones.push(bone);skeleton.boneInverses.push(bone.matrixWorld.clone().invert());skeleton.init();bonesAdded++;
    }
