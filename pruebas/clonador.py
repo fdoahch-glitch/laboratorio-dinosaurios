@@ -29,7 +29,7 @@ async def main():
               const skin = c.voxelHeatDiffusion(g,[{id:"root",position:[0,0,0]},{id:"head",position:[0,1,0]}],{iterations:8});
               return {names:Object.keys(manifest),adapters:Array.from(c.adapters.keys()),ikError:ik.error,ikConverged:ik.converged,weights:skin.skinWeight.length,joints:skin.joints};
             }""")
-            assert len(tech["names"]) >= 12 and len(tech["adapters"]) >= 12, tech
+            assert len(tech["names"]) == 12 and len(tech["adapters"]) >= 12, tech
             assert tech["ikConverged"] and tech["ikError"] < 1e-3, tech
             assert tech["weights"] == 12 and len(tech["joints"]) == 2, tech
             await page.get_by_role("button",name="🧬 Clonador GLB").click()
