@@ -14,3 +14,8 @@ Generador procedural 3D (three.js) para crear Gonkoken, Atacama Titán, Stegouru
 
 ## Siguiente
 Estilo Chitabú (toon + contorno, ojos grandes), rasgos propios de cada especie, pintura 3D y proyección de dibujos Gemini, comprobar el GLB exportado en el motor Babylon del Studio.
+
+
+## Desarrollo y hoja de ruta
+
+La hoja de ruta técnica viva está en [`docs/HOJA_DE_RUTA.md`](docs/HOJA_DE_RUTA.md). Incluye invariantes de preservación, fases de importación y réplica fiel GLB, rigging, edición anatómica, IA, validación y bitácora de avances. Se trabaja en la rama `feature/faithful-glb-lab`; `main` se mantiene intacta.
