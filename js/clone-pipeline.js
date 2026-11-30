@@ -276,6 +276,8 @@ export class HybridDinoCloner extends EventTarget{
  constructor(scene){super();this.scene=scene;this.technologyCore=new DinoTechnologyCore(THREE);this.source=null;this.work=null;this.sourceBuffer=null;this.sourceHash=null;this.sourceFileName=null;this.sourceUrl=null;this.dependencyUrls=[];this.sourceDependencies=[];this.profile=null;this.landmarks=[];this.report=null;this.helpers=null;this.aiAdapters=[];this.undoStack=[];this.redoStack=[];this.busy=false;this.sourceAnimations=[];this.cloneAnimations=[];}
  registerAIAdapter(adapter){if(!adapter||typeof adapter.analyze!=="function")throw new Error("Adaptador IA inválido");this.aiAdapters.push(adapter);}
  async loadAIModel(name,fileOrURL,options={}){return this.technologyCore.loadONNXModel(name,fileOrURL,options);}
+ async loadMobileSAM(options={}){return this.technologyCore.loadMobileSAM(options);}
+ async loadDinoV2(options={}){return this.technologyCore.loadDinoV2(options);}
  registerMobileSAM(options={}){this.technologyCore.registerMobileSAM(options);return this.technologyCore.status.mobileSAM;}
  registerDinoV2(options={}){this.technologyCore.registerDinoV2(options);return this.technologyCore.status.dinoV2;}
  runTechnology(name,args){return this.technologyCore.run(name,args);}
