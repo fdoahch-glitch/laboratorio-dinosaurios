@@ -73,8 +73,19 @@ export function mountCloneWorkbench(scene,controls,canvas){
   $("cw-export").disabled=false;$("cw-clone").disabled=false;clone.source.visible=false;sourceVisible=false;
   $("cw-report").textContent=JSON.stringify({informeFuente:clone.report,resultado:e.detail},null,2);
   renderLandmarks();refreshMaterials();status("Clon derivado creado. Original intacto y oculto para comparar.");
-  if(cloneMixer){cloneMixer.stopAllAction();cloneMixer=null;}
-  if((clone.sourceAnimations.length||clone.cloneAnimations.length)&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=[...clone.sourceAnimations,...clone.cloneAnimations].map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
+  if(cloneMixer){cloneMixer.stopAllAction();cloneMixer.uncacheRoot(clone.work);cloneMixer=null;}
+  cloneActions=[];
+  const animationSelect=$("cw-anim");animationSelect.innerHTML="";
+  const animationEntries=[...clone.sourceAnimations.map(c=>({clip:c,kind:"Original"})),...clone.cloneAnimations.map(c=>({clip:c,kind:"Procedural"}))];
+  animationEntries.forEach((entry,i)=>animationSelect.add(new Option(entry.clip.name+" · "+entry.kind,String(i))));
+  animationSelect.disabled=!animationEntries.length;$("cw-play").disabled=!animationEntries.length;
+  if(animationEntries.length&&clone.work){
+   cloneMixer=new THREE.AnimationMixer(clone.work);
+   cloneActions=animationEntries.map(entry=>cloneMixer.clipAction(entry.clip));
+   const preferred=animationEntries.findIndex(x=>/idle/i.test(x.clip.name));
+   animationSelect.value=String(preferred>=0?preferred:0);
+   cloneActions[Number(animationSelect.value)].reset().play();
+  }
  });
  $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon listo · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
  $("cw-source-download").onclick=()=>{try{clone.exportSource();status("Descarga exacta del archivo fuente iniciada.");}catch(e){status(e.message);}};
