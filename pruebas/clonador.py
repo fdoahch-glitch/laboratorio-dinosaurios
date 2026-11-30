@@ -32,6 +32,8 @@ async def main():
             assert result["sourceHash"]==meta["sha256"]
             assert result["bones"]>0
             assert result["segmentation"]["sampledVertices"]>0
+            assert result["fidelity"]["positionGeometryPreserved"] is True,result["fidelity"]
+            assert max(result["fidelity"]["dimensions"]["relativeError"].values())<1e-6
             assert result["jawRig"]["bonesAdded"]>0 or result["jawRig"]["existingJawRigs"]>0 or not result["rig"].get("preserved",False)
             assert any(item["id"] == "head" for item in DINO_LANDMARKS)
             assert await page.evaluate("DINO_CLONER.clone.source.visible===false && DINO_CLONER.clone.work.visible===true")
