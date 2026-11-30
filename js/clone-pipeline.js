@@ -328,7 +328,7 @@ export class HybridDinoCloner extends EventTarget{
    let ai=[];
    if(useAI&&this.aiAdapters.length){for(const adapter of this.aiAdapters){try{ai.push(await adapter.analyze({root:this.work,profile:this.profile,landmarks:this.landmarks,report:this.report}));}catch(e){ai.push({adapter:adapter.name,error:e.message});}}}
    if(useAI&&this.technologyCore.aiPipelines.has("dinoV2")){
-    const visualTextures=info.textures.filter(t=>t?.image).slice(0,12);
+    const visualTextures=[...new Set(info.materials.map(m=>m.map).filter(t=>t?.image))].slice(0,12);
     for(const texture of visualTextures){try{const features=await this.technologyCore.extractDinoV2Features(texture.image);ai.push({adapter:"DINOv2",texture: texture.name||texture.uuid,dims:features.dims,features:Array.from(features.data)});}catch(error){ai.push({adapter:"DINOv2",texture:texture.name||texture.uuid,error:error.message});}}
    }
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"rig",value:52,label:"Preservando o construyendo rig"}}));
