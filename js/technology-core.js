@@ -155,6 +155,16 @@ export class DinoTechnologyCore {
     return {points:p.map(x=>x.toArray()),converged:p[p.length-1].distanceTo(goal)<=tolerance,error:p[p.length-1].distanceTo(goal),iterations};
   }
   async run(name,args){const adapter=this.adapters.get(name);if(!adapter)throw new Error("Tecnología no configurada: "+name);return adapter.run(args);}
+  async runPlan(steps,{stopOnError=true,onStep=()=>{}}={}){
+    if(!Array.isArray(steps)||!steps.length)throw new Error("El plan tecnológico debe contener al menos un paso");
+    const results=[];
+    for(let index=0;index<steps.length;index++){
+      const step=steps[index],name=step.technology||step.name;
+      try{const value=await this.run(name,step.args||{});const result={index,technology:name,state:"completed",value};results.push(result);onStep(result);}
+      catch(error){const result={index,technology:name,state:"failed",error:error.message,optional:!!step.optional};results.push(result);onStep(result);if(stopOnError&&!step.optional)break;}
+    }
+    return {completed:results.filter(x=>x.state==="completed").length,failed:results.filter(x=>x.state==="failed").length,results,complete:results.length===steps.length&&results.every(x=>x.state==="completed"||x.optional)};
+  }
   dispose(){for(const s of this.models.values())s.release?.();this.models.clear();this.modules.clear();}
 }
 
