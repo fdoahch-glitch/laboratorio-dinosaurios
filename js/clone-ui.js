@@ -31,7 +31,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  function selectLandmark(id){selected=clone.landmarks.find(x=>x.id===id);if(!selected)return;$("cw-landmark").value=id;renderCoords();}
  function renderCoords(){
   const host=$("cw-coords");host.innerHTML="";if(!selected)return;
-  ["X","Y","Z"].forEach((axis,i)=>{const l=document.createElement("label"),s=document.createElement("span"),n=document.createElement("input");s.textContent=axis;n.type="number";n.step="0.01";n.value=Number(selected.position[i]).toFixed(3);n.onchange=()=>{const p=[...selected.position];p[i]=Number(n.value)||0;clone.setLandmark(selected.id,p);selected=clone.landmarks.find(x=>x.id===selected.id);};l.append(s,n);host.append(l);});
+  ["X","Y","Z"].forEach((axis,i)=>{const l=document.createElement("label"),s=document.createElement("span"),n=document.createElement("input");s.textContent=axis;n.type="number";n.step="0.01";n.value=Number(selected.position[i]).toFixed(3);n.onchange=()=>{const p=[...selected.position];p[i]=Number(n.value)||0;clone.setLandmark(selected.id,p);selected=clone.landmarks.find(x=>x.id===selected.id);};l.append(s,n);host.append(l);});\n  const l=document.createElement("label"),s=document.createElement("span"),p=document.createElement("select");s.textContent="Hueso padre";clone.landmarks.filter(x=>x.id!==selected.id).forEach(x=>p.add(new Option(x.label,x.id)));p.value=selected.parent||"root";p.onchange=()=>clone.setLandmarkParent(selected.id,p.value);l.append(s,p);host.append(l);$("cw-mirror").disabled=false;$("cw-delete").disabled=!selected.custom;
  }
  function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);syncHistory();}
  function syncHistory(){$("cw-undo").disabled=!clone.undoStack.length;$("cw-redo").disabled=!clone.redoStack.length;}
@@ -50,14 +50,14 @@ export function mountCloneWorkbench(scene,controls,canvas){
   $("cw-report").textContent=JSON.stringify({informeFuente:clone.report,resultado:e.detail},null,2);
   renderLandmarks();status("Clon derivado creado. Original intacto y oculto para comparar.");
   if(cloneMixer){cloneMixer.stopAllAction();cloneMixer=null;}
-  if(clone.sourceAnimations.length&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=clone.sourceAnimations.map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
+  if(clone.sourceAnimations.length&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=[...clone.sourceAnimations,...clone.cloneAnimations].map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
  });
  $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon listo · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
  $("cw-source").onclick=()=>{if(clone.source){clone.source.visible=true;if(clone.work)clone.work.visible=false;sourceVisible=true;status("Vista del GLB original.");}};
  $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
  $("cw-export").onclick=async()=>{try{if(clone.helpers)clone.helpers.visible=false;await clone.exportClone();if(clone.helpers)clone.helpers.visible=true;status("Exportación GLB iniciada.");}catch(e){if(clone.helpers)clone.helpers.visible=true;status("Error al exportar: "+e.message);}};
  $("cw-landmark").onchange=e=>selectLandmark(e.target.value);
- $("cw-add").onclick=()=>{if(!clone.work)return;const b=new THREE.Box3().setFromObject(clone.work),p=b.getCenter(new THREE.Vector3());p.y=b.min.y+b.getSize(new THREE.Vector3()).y*.5;const lm=clone.addLandmark("Punto anatómico nuevo",p.toArray());renderLandmarks();selectLandmark(lm.id);syncHistory();};
+ $("cw-mirror").onclick=()=>{if(!selected)return;const p=[...selected.position];p[0]=-p[0];clone.setLandmark(selected.id,p);selectLandmark(selected.id);};\n $("cw-delete").onclick=()=>{if(!selected?.custom)return;const id=selected.id;clone.removeLandmark(id);renderLandmarks();};\n $("cw-add").onclick=()=>{if(!clone.work)return;const b=new THREE.Box3().setFromObject(clone.work),p=b.getCenter(new THREE.Vector3());p.y=b.min.y+b.getSize(new THREE.Vector3()).y*.5;const lm=clone.addLandmark("Punto anatómico nuevo",p.toArray());renderLandmarks();selectLandmark(lm.id);syncHistory();};
  $("cw-undo").onclick=()=>{clone.undo();renderLandmarks();syncHistory();};
  $("cw-redo").onclick=()=>{clone.redo();renderLandmarks();syncHistory();};
  // Selección 3D de marcadores mediante raycast; el drag de cámara sigue funcionando fuera de los marcadores.
@@ -69,6 +69,6 @@ export function mountCloneWorkbench(scene,controls,canvas){
  });
  // El reloj del laboratorio invoca este método para mantener los clips del GLB importado.
  window.DINO_CLONER={clone,selectLandmark,update(dt){if(cloneMixer&&clone.work?.visible)cloneMixer.update(dt);},toggle(){box.classList.toggle("open");},get visible(){return box.classList.contains("open");}};
- const toggle=document.createElement("button");toggle.textContent="🧬 Clonador GLB";toggle.style.cssText="position:fixed;left:8px;top:8px;z-index:9;background:#087d69;color:white;border:1px solid #65d7bf;border-radius:9px;padding:8px 11px;font-weight:700";toggle.onclick=()=>box.classList.toggle("open");document.body.appendChild(toggle);
+ $("cw-ai").disabled=true;$("cw-ai").title="No hay adaptadores IA registrados. El motor local de geometría sigue disponible; un adaptador se conecta mediante DINO_CLONER.clone.registerAIAdapter().";\n const toggle=document.createElement("button");toggle.textContent="🧬 Clonador GLB";toggle.style.cssText="position:fixed;left:8px;top:8px;z-index:9;background:#087d69;color:white;border:1px solid #65d7bf;border-radius:9px;padding:8px 11px;font-weight:700";toggle.onclick=()=>box.classList.toggle("open");document.body.appendChild(toggle);
  return clone;
 }
