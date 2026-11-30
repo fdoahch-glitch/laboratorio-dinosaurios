@@ -276,6 +276,7 @@ export class HybridDinoCloner extends EventTarget{
  registerMobileSAM(options={}){this.technologyCore.registerMobileSAM(options);return this.technologyCore.status.mobileSAM;}
  registerDinoV2(options={}){this.technologyCore.registerDinoV2(options);return this.technologyCore.status.dinoV2;}
  runTechnology(name,args){return this.technologyCore.run(name,args);}
+ runTechnologyPlan(steps,options={}){return this.technologyCore.runPlan(steps,options);}
  solveIK(points,target,options={}){return this.technologyCore.solveFABRIK(points,target,options);}
  transferWeightsByHeat(geometry,seeds,options={}){return this.technologyCore.voxelHeatDiffusion(geometry,seeds,options);}
  async buildSurfaceAcceleration(mesh,options={}){return this.technologyCore.buildMeshBVH(mesh,options);}
