@@ -127,7 +127,7 @@ function disposeTree(root){
 function cloneMaterials(root){
  root.traverse(o=>{if(!o.isMesh||!o.material)return;const copy=m=>{const n=m.clone();for(const k of Object.keys(n)){if(n[k]?.isTexture)n[k]=n[k].clone();}return n;};o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);});
 }
-function addGeneratedRig(mesh,landmarks,rigIndex=0){
+function addGeneratedRig(mesh,landmarks,rigIndex=0,technologyCore=null){
  const g=mesh.geometry?.clone();if(!g?.attributes?.position||mesh.isSkinnedMesh)return {added:false,reason:"La malla ya está skinned o no tiene posiciones"};
  const pos=g.attributes.position,pts=landmarks.filter(p=>p.id!=="root").map(p=>({...p,p:mesh.worldToLocal(new THREE.Vector3(...p.position))}));
  if(pts.length<2)return {added:false,reason:"No hay suficientes landmarks"};
@@ -135,13 +135,14 @@ function addGeneratedRig(mesh,landmarks,rigIndex=0){
  const bones=[rootBone],byId={root:rootBone};rootBone.userData.meshLocalPosition=new THREE.Vector3();
  const order=["pelvis","chest","neck","head","jaw","tail","tailTip","frontL","frontR","hindL","hindR"];
  for(const id of order){const lm=pts.find(p=>p.id===id);if(!lm)continue;const b=new THREE.Bone();b.name="Clone_"+id+"_"+rigIndex;b.userData.landmarkId=id;const parent=byId[lm.parent]||rootBone;parent.add(b);b.position.copy(lm.p).sub(parent.userData.meshLocalPosition||new THREE.Vector3());b.userData.meshLocalPosition=lm.p.clone();byId[id]=b;bones.push(b);}
- const weights=new Float32Array(pos.count*4),indices=new Uint16Array(pos.count*4),v=new THREE.Vector3();
  const joints=bones.map(b=>b.userData.meshLocalPosition||new THREE.Vector3());
- for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);const ds=joints.map((j,k)=>({k,d:v.distanceToSquared(j)})).sort((a,b)=>a.d-b.d).slice(0,4),inv=ds.map(q=>1/Math.max(q.d,1e-5)),sum=inv.reduce((a,b)=>a+b,0);ds.forEach((q,j)=>{indices[i*4+j]=q.k;weights[i*4+j]=inv[j]/sum;});}
- g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(indices,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));
+ let skinResult=null,weightMethod="proximidad geométrica";
+ if(technologyCore){try{skinResult=technologyCore.voxelHeatDiffusion(g,bones.map((b,k)=>({id:b.userData.landmarkId||String(k),position:joints[k].toArray()})),{iterations:32,maxInfluences:4});weightMethod=skinResult.method;}catch(error){console.warn("Heat diffusion no disponible; se usa ponderación por distancia:",error);}}
+ if(skinResult){g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(skinResult.skinIndex,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(skinResult.skinWeight,4));}
+ else{const weights=new Float32Array(pos.count*4),indices=new Uint16Array(pos.count*4),v=new THREE.Vector3();for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);const ds=joints.map((j,k)=>({k,d:v.distanceToSquared(j)})).sort((a,b)=>a.d-b.d).slice(0,4),inv=ds.map(q=>1/Math.max(q.d,1e-5)),sum=inv.reduce((a,b)=>a+b,0);ds.forEach((q,j)=>{indices[i*4+j]=q.k;weights[i*4+j]=inv[j]/sum;});}g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(indices,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));}
  const skinned=new THREE.SkinnedMesh(g,mesh.material);skinned.name=(mesh.name||"Clone_SkinnedMesh")+"_Rigged";skinned.position.copy(mesh.position);skinned.quaternion.copy(mesh.quaternion);skinned.scale.copy(mesh.scale);skinned.matrix.copy(mesh.matrix);skinned.matrixAutoUpdate=mesh.matrixAutoUpdate;skinned.visible=mesh.visible;skinned.layers.mask=mesh.layers.mask;skinned.renderOrder=mesh.renderOrder;skinned.userData={...mesh.userData};if(mesh.morphTargetInfluences)skinned.morphTargetInfluences=mesh.morphTargetInfluences.slice();if(mesh.morphTargetDictionary)skinned.morphTargetDictionary={...mesh.morphTargetDictionary};skinned.castShadow=mesh.castShadow;skinned.receiveShadow=mesh.receiveShadow;skinned.frustumCulled=mesh.frustumCulled;
  mesh.parent.add(skinned);mesh.parent.remove(mesh);mesh.geometry.dispose();const skeleton=new THREE.Skeleton(bones);skinned.add(rootBone);skinned.bind(skeleton);skinned.normalizeSkinWeights();
- return {added:true,bones:bones.length,rigIndex,method:"pesos geométricos por proximidad a articulaciones (requiere revisión)"};
+ return {added:true,bones:bones.length,rigIndex,method:weightMethod+" (requiere revisión anatómica)"};
 }
 function augmentJawRig(work,landmarks){
  const jaw=landmarks.find(x=>x.id==="jaw");if(!jaw)return {added:false,reason:"No existe landmark de mandíbula"};
@@ -180,10 +181,10 @@ function augmentJawRig(work,landmarks){
  }
  return {added:bonesAdded>0||existing>0,bonesAdded,existingJawRigs:existing,verticesWeighted:weighted,meshesWeighted,method:"mandíbula auxiliar por proximidad aplicada a todas las mallas del esqueleto; requiere revisión/pintura"};
 }
-function createRig(work,landmarks){
+function createRig(work,landmarks,technologyCore=null){
  const info=collect(work),existing=info.meshes.filter(m=>m.isSkinnedMesh),staticMeshes=info.meshes.filter(m=>m.isMesh&&!m.isSkinnedMesh&&m.geometry?.attributes?.position);
  const generated=[];
- staticMeshes.forEach((mesh,index)=>{const result=addGeneratedRig(mesh,landmarks,index);if(result.added)generated.push(result);});
+ staticMeshes.forEach((mesh,index)=>{const result=addGeneratedRig(mesh,landmarks,index,technologyCore);if(result.added)generated.push(result);});
  return {added:generated.length>0,preserved:existing.length>0,existingSkinnedMeshes:existing.length,generatedRigs:generated.length,generatedBones:generated.reduce((n,x)=>n+x.bones,0),rigs:generated,reason:!existing.length&&!generated.length?"No se encontró una malla compatible":null};
 }
 function findBonesForLandmark(skeleton,lm){
@@ -306,7 +307,7 @@ export class HybridDinoCloner extends EventTarget{
    let ai=[];
    if(useAI&&this.aiAdapters.length){for(const adapter of this.aiAdapters){try{ai.push(await adapter.analyze({root:this.work,profile:this.profile,landmarks:this.landmarks,report:this.report}));}catch(e){ai.push({adapter:adapter.name,error:e.message});}}}
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"rig",value:52,label:"Preservando o construyendo rig"}}));
-   const rig=autoRig?createRig(this.work,this.landmarks,this.profile):{added:false,reason:"Rig automático desactivado"};
+   const rig=autoRig?createRig(this.work,this.landmarks,this.technologyCore):{added:false,reason:"Rig automático desactivado"};
    const jawRig=autoRig&&rig.preserved?augmentJawRig(this.work,this.landmarks):{added:false,reason:"Mandíbula incluida en el rig generado o rig automático desactivado"};
    const segmentation=segmentByLandmarks(this.work,this.landmarks),silhouettes=silhouetteDescriptor(this.work);
    this.cloneAnimations=proceduralClips(this.work,this.profile);
