@@ -87,7 +87,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
    cloneActions[Number(animationSelect.value)].reset().play();
   }
  });
- $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon listo · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
+ $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;if(cloneMixer){cloneMixer.stopAllAction();if(cloneMixerRoot)cloneMixer.uncacheRoot(cloneMixerRoot);cloneMixer=null;cloneMixerRoot=null;cloneActions=[];}const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon derivado · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
  $("cw-source-download").onclick=()=>{try{clone.exportSource();status(clone.sourceDependencies.length?"Archivo GLTF principal descargado; conserva también los recursos externos por separado.":"Descarga exacta del GLB original iniciada.");}catch(e){status(e.message);}};
  $("cw-source").onclick=()=>{if(clone.source){clone.source.visible=true;if(clone.work)clone.work.visible=false;if(clone.helpers)clone.helpers.visible=false;sourceVisible=true;status("Vista del GLB original.");}};
  $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;if(clone.helpers)clone.helpers.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
