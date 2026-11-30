@@ -1,0 +1,41 @@
+name: Dinosaur Lab Regression
+on:
+  push:
+    branches: [feature/faithful-glb-lab]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  browser-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m pip install -r requirements-technology.txt
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: JavaScript syntax checks
+        run: |
+          node --input-type=module --check < js/technology-core.js
+          node --input-type=module --check < js/clone-pipeline.js
+          node --input-type=module --check < js/clone-ui.js
+          node --input-type=module --check < js/lab.js
+          node --input-type=module --check < js/engine.js
+          python -m py_compile tools/technology_service.py tools/rigify_dinosaur.py
+      - name: Test original procedural laboratory
+        run: python pruebas/lab.py
+      - name: Test local Trimesh and xatlas engines
+        run: python pruebas/technology_service.py
+      - name: Test MobileSAM and DINOv2 ONNX inference
+        run: python pruebas/ai_models.py
+      - name: Test hybrid GLB cloning and round-trip
+        run: python pruebas/clonador.py
