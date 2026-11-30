@@ -10,7 +10,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
 const boundsOf=o=>{o.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(o);return {box:b,size:b.getSize(vec(0,0,0)),center:b.getCenter(vec(0,0,0))}};
 const hashBuffer=async buffer=>{if(!crypto?.subtle)return "SHA-256 no disponible";const h=await crypto.subtle.digest("SHA-256",buffer);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("");};
-const materialMaps=m=>({baseColor:!!(m.map||m.emissiveMap),normal:!!m.normalMap,roughness:!!m.roughnessMap,metallic:!!m.metalnessMap,ao:!!m.aoMap,alpha:!!m.alphaMap});
+const materialMaps=m=>({baseColor:!!m.map,normal:!!m.normalMap,roughness:!!m.roughnessMap,metallic:!!m.metalnessMap,ao:!!m.aoMap,emissive:!!m.emissiveMap,alpha:!!m.alphaMap});
 const boneName=b=>(b.name||"").toLowerCase();
 function collect(root){
  const meshes=[],bones=[],materials=new Map(),textures=new Set(),clips=[];
