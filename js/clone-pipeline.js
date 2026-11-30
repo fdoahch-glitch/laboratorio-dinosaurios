@@ -146,7 +146,7 @@ function createRig(work,landmarks){
 function findBoneForLandmark(skeleton,lm){
  const direct=skeleton.bones.find(b=>b.name==="Clone_"+lm.id);if(direct)return direct;
  const patterns={pelvis:/pelvis|hip|sacrum/i,chest:/chest|thorax|spine.?0?3|upper.?spine/i,neck:/neck|cervical/i,head:/head|skull|cranium/i,jaw:/jaw|mandib/i,tailTip:/(tail|caudal).*(tip|end)|(tip|end).*(tail|caudal)/i,tail:/tail|caudal/i};
- if(["frontL","frontR","hindL","hindR"].includes(lm.id)){const left=lm.id.endsWith("L"),hind=lm.id.startsWith("hind"),side=left?/(left|_l\b|\\.l\b|\bl\b)/i:/(right|_r\b|\\.r\b|\br\b)/i,limb=hind?/(hind|rear|back|leg|thigh|hip)/i:/(front|fore|shoulder|arm)/i;return skeleton.bones.find(b=>side.test(b.name)&&limb.test(b.name))||null;}
+ if(["frontL","frontR","hindL","hindR"].includes(lm.id)){const left=lm.id.endsWith("L"),hind=lm.id.startsWith("hind"),side=left?/(left|_l\b|\.l\b|\bl\b)/i:/(right|_r\b|\.r\b|\br\b)/i,limb=hind?/(hind|rear|back|leg|thigh|hip)/i:/(front|fore|shoulder|arm)/i;return skeleton.bones.find(b=>side.test(b.name)&&limb.test(b.name))||null;}
  const re=patterns[lm.id];return re?skeleton.bones.find(b=>re.test(b.name)):null;
 }
 function syncRigLandmark(work,lm){
