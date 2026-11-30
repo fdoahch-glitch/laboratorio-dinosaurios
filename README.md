@@ -28,7 +28,7 @@ En el laboratorio aparece el botón **🧬 Clonador GLB**. Permite importar un G
 - El archivo original se mantiene como objeto fuente separado y no se usa como destino de edición.
 - La copia clona jerarquía, mallas, esqueleto skinned y materiales; las texturas se clonan para evitar compartir estado mutable.
 - El perfil anatómico local estima familia, ejes, proporciones y confianza. Se generan descriptores de silueta y una segmentación espacial inicial por landmarks.
-- Si el GLB ya tiene skinning, se conserva. Si no lo tiene, el núcleo crea un rig de plantilla y pesos geométricos iniciales en la malla compatible de mayor densidad; estos pesos deben revisarse en el editor.
+- Si el GLB ya tiene skinning, se conserva. Si falta mandíbula, se añade un hueso auxiliar y pesos iniciales por proximidad en torno al landmark inferior/frontal; requieren revisión. Si no existe rig, el núcleo crea una plantilla inicial y pesos geométricos en la malla compatible de mayor densidad.
 - El editor permite seleccionar puntos, mover XYZ, espejar, reparentar, añadir puntos personalizados, eliminar puntos personalizados y deshacer/rehacer. Los landmarks del rig generado se sincronizan con sus huesos.
 - Se conservan clips originales y se crean ciclos procedurales auxiliares cuando el clon recibió el rig generado.
 - La exportación genera un GLB descargable con la copia de trabajo, materiales y animaciones disponibles.
