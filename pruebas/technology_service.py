@@ -1,5 +1,5 @@
 """Integration test for the local geometry service."""
-import base64, json, os, subprocess, sys, time, urllib.request
+import base64, json, os, subprocess, sys, time, urllib.request, urllib.error
 from pathlib import Path
 import trimesh
 
@@ -11,8 +11,11 @@ URL = f"http://127.0.0.1:{PORT}"
 def request(path, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
     req = urllib.request.Request(URL + path, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=90) as response:
-        return json.loads(response.read())
+    try:
+        with urllib.request.urlopen(req, timeout=90) as response:
+            return json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        raise AssertionError(f"{path} returned HTTP {exc.code}: {exc.read().decode(errors='replace')}")
 
 
 def main():
