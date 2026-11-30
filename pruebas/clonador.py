@@ -30,12 +30,20 @@ async def main():
             assert result["sourceHash"]==meta["sha256"]
             assert result["bones"]>0
             assert result["segmentation"]["sampledVertices"]>0
+            assert result["jawRig"]["bonesAdded"]>0 or result["jawRig"]["existingJawRigs"]>0 or not result["rig"].get("preserved",False)
+            assert result["boneLandmarkMap"].get("head")
             assert await page.evaluate("DINO_CLONER.clone.source.visible===false && DINO_CLONER.clone.work.visible===true")
             async with page.expect_download(timeout=60000) as download:
                 await page.locator("#cw-export").click()
             file=await download.value
             await file.save_as(OUT)
             assert os.path.getsize(OUT)>100000
+            await page.locator("#cw-file").set_input_files(OUT)
+            await page.locator("#cw-import").click()
+            await page.wait_for_function("!document.querySelector('#cw-generate').disabled",timeout=30000)
+            roundtrip=await page.evaluate("DINO_CLONER.clone.sourceMetadata")
+            assert roundtrip["meshes"]>0 and roundtrip["bones"]>0
+            print("ROUNDTRIP: OK",roundtrip["meshes"],"mallas",roundtrip["bones"],"huesos")
             print("IMPORT: OK",meta["sha256"],"mallas",meta["meshes"],"huesos",meta["bones"])
             print("CLON: OK",result["profile"]["family"],"segmentación",result["segmentation"]["sampledVertices"],"clips",result["generatedClips"])
             print("EXPORT: OK",os.path.getsize(OUT),"bytes")
