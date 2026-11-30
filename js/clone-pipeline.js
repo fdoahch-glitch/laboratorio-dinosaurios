@@ -60,15 +60,15 @@ function cloneMaterials(root){
  root.traverse(o=>{if(!o.isMesh||!o.material)return;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();});
 }
 function addGeneratedRig(mesh,landmarks,profile){
- const g=mesh.geometry;if(!g?.attributes?.position||mesh.isSkinnedMesh)return {added:false,reason:"La malla ya está skinned o no tiene posiciones"};
+ const g=mesh.geometry?.clone();if(!g?.attributes?.position||mesh.isSkinnedMesh)return {added:false,reason:"La malla ya está skinned o no tiene posiciones"};
  const pos=g.attributes.position,worldToLocal=mesh.worldToLocal.bind(mesh),pts=landmarks.filter(p=>p.id!=="root").map(p=>({ ...p, p:worldToLocal(new THREE.Vector3(...p.position)) }));
  if(pts.length<2)return {added:false,reason:"No hay suficientes landmarks"};
  const rootBone=new THREE.Bone();rootBone.name="CloneRoot";rootBone.position.set(0,0,0);
- const bones=[rootBone],byId={root:rootBone};
+ const bones=[rootBone],byId={root:rootBone};rootBone.userData.meshLocalPosition=new THREE.Vector3();
  const order=["pelvis","chest","neck","head","jaw","tail","tailTip","frontL","frontR","hindL","hindR"];
- for(const id of order){const lm=pts.find(p=>p.id===id);if(!lm)continue;const b=new THREE.Bone();b.name="Clone_"+id;const parent=byId[lm.parent]||rootBone;parent.add(b);b.position.copy(lm.p).sub(parent.getWorldPosition(new THREE.Vector3()));byId[id]=b;bones.push(b);}
+ for(const id of order){const lm=pts.find(p=>p.id===id);if(!lm)continue;const b=new THREE.Bone();b.name="Clone_"+id;const parent=byId[lm.parent]||rootBone;parent.add(b);b.position.copy(lm.p).sub(parent.userData.meshLocalPosition||new THREE.Vector3());b.userData.meshLocalPosition=lm.p.clone();byId[id]=b;bones.push(b);}
  rootBone.updateMatrixWorld(true);
- const joints=bones.map(b=>b.getWorldPosition(new THREE.Vector3()));
+ const joints=bones.map(b=>b.userData.meshLocalPosition||new THREE.Vector3());
  const weights=new Float32Array(pos.count*4),indices=new Uint16Array(pos.count*4);
  const v=new THREE.Vector3();
  for(let i=0;i<pos.count;i++){
