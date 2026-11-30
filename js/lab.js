@@ -3,6 +3,7 @@ import {THREE,DEF0,SP,ANIM as A,build,disposeDino,clipsFor,applyLook,paint,getTe
 import {OrbitControls} from "../vendor/three/controls/OrbitControls.js";
 import {GLTFLoader} from "../vendor/three/loaders/GLTFLoader.js";
 import {GLTFExporter} from "../vendor/three/exporters/GLTFExporter.js";
+import {mountCloneWorkbench} from "./clone-ui.js";
 const $=id=>document.getElementById(id),PI=Math.PI;
 const REF={"Gonkoken":"assets/gonkoken.glb","Atacama Titán":"assets/atacama_titan.glb","Stegourus":"assets/stegourus.glb","Chilesaurio":"assets/chilesaurio.glb","Arackar":"assets/arackar.glb"};
 const P={...DEF0,...SP["Arackar"],sp:"Arackar"};
@@ -16,6 +17,8 @@ const sun=new THREE.DirectionalLight(0xfff1d0,2.4);sun.position.set(-7,12,-6);su
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(300,300).rotateX(-PI/2),new THREE.MeshStandardMaterial({color:0xc9b583,roughness:1}));ground.receiveShadow=true;ground.position.y=-.01;sc.add(ground);
 const ctl=new OrbitControls(cam,cv);ctl.enableDamping=true;ctl.target.set(0,1.4,0);ctl.minDistance=2;ctl.maxDistance=40;ctl.maxPolarAngle=PI*.495;cam.position.set(-7,3,5);
 function size(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<h?62:48;cam.updateProjectionMatrix()}addEventListener("resize",size);size();
+// Clonador híbrido integrado: el laboratorio procedural original permanece disponible.
+const cloneWorkbench=mountCloneWorkbench(sc,ctl,cv);
 // ---------- estado ----------
 let dn=null,mixer=null,acts={},cw={run:0,walk:1,idle:0,breath:0,tail:0,jaw:0},mode="walk",paused=false,ghost=null,ghostInfo=null,overlay=false,flip=false;
 const dims=o=>{const b=new THREE.Box3().setFromObject(o),s=b.getSize(new THREE.Vector3());return{b,s}};
@@ -78,7 +81,7 @@ let last=performance.now(),fa=0,fn=0;
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1e3);last=now;fa+=dt;fn++;if(fa>=.5){$("fps").textContent=Math.round(fn/fa)+" FPS";fa=fn=0}
 if(dn&&!paused){const tw={run:mode=="run",walk:mode=="walk",idle:mode=="idle",breath:A.bOn,tail:A.tOn,jaw:A.jOn};for(const k in cw){cw[k]+=((tw[k]?1:0)-cw[k])*Math.min(1,dt*5);acts[k].setEffectiveWeight(cw[k])}
 acts.run.timeScale=A.runF*A.spd;acts.walk.timeScale=A.walkF*A.spd;acts.idle.timeScale=.3*A.spd;acts.breath.timeScale=A.breathF*A.spd;acts.tail.timeScale=A.tailF*A.spd;acts.jaw.timeScale=A.jawF*A.spd;mixer.update(dt)}
-ctl.update();R.render(sc,cam)}
-window.LAB={syncAll,P,A,rebuild,fit,pickSpecies,get dn(){return dn},get ghost(){return ghost},exportGLB,loadGhost,dims,THREE,sc,cam,ctl};
+if(window.DINO_CLONER)window.DINO_CLONER.update(dt);ctl.update();R.render(sc,cam)}
+window.LAB={syncAll,P,A,rebuild,fit,pickSpecies,get dn(){return dn},get ghost(){return ghost},get cloneWorkbench(){return cloneWorkbench},exportGLB,loadGhost,dims,THREE,sc,cam,ctl};
 window.__ok=1;try{pickSpecies("Arackar");$("ld").style.display="none"}catch(e){console.error(e);$("ld").textContent="Error: "+e.message}
 requestAnimationFrame(frame);
