@@ -286,7 +286,7 @@ export class HybridDinoCloner extends EventTarget{
  async runLocalEngineOnClone(engine,options={}){
   if(!this.work)throw new Error("Genera primero una copia editable");
   const buffer=await this.exportWorkingCopyBuffer(),glbBase64=bufferToBase64(buffer);
-  const result=await this.technologyCore.run(engine,{glbBase64,profile:this.profile,options});
+  const result=await this.technologyCore.run(engine,{glbBase64,profile:this.profile,landmarks:this.landmarks,options});
   if(result?.glbBase64){
    const parsed=await new GLTFLoader().parseAsync(base64ToBuffer(result.glbBase64),"");
    const replacement=parsed.scene;replacement.name="PROCEDURAL_CLONE_"+this.sourceFileName;replacement.userData={...this.work.userData,lastEngine:engine};
