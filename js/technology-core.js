@@ -24,7 +24,8 @@ const CDN = Object.freeze({
   meshopt:"https://esm.sh/meshoptimizer@1.3.0?bundle",
   gltfCore:"https://esm.sh/@gltf-transform/core@4.1.1?bundle",
   gltfFunctions:"https://esm.sh/@gltf-transform/functions@4.1.1?bundle",
-  gltfExtensions:"https://esm.sh/@gltf-transform/extensions@4.1.1?bundle"
+  gltfExtensions:"https://esm.sh/@gltf-transform/extensions@4.1.1?bundle",
+  transformersJs:"https://esm.sh/@huggingface/transformers@3.8.1?bundle"
 });
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const v3=p=>new THREE.Vector3(p.x,p.y,p.z);
@@ -33,7 +34,7 @@ const jsonSafe=x=>JSON.parse(JSON.stringify(x));
 export class DinoTechnologyCore {
   constructor(three=THREE,{serviceURL="http://127.0.0.1:8765"}={}) {
     this.THREE=three; this.serviceURL=serviceURL.replace(/\/$/,"");
-    this.modules=new Map(); this.models=new Map(); this.adapters=new Map();
+    this.modules=new Map(); this.models=new Map(); this.adapters=new Map(); this.aiPipelines=new Map();
     this.status=Object.fromEntries(Object.keys(TECHNOLOGY_MANIFEST).map(k=>[k,{state:"available-on-demand",detail:TECHNOLOGY_MANIFEST[k].requires}]));
     this.registerBuiltins();
   }
@@ -67,6 +68,18 @@ export class DinoTechnologyCore {
     if(name==="onnxRuntimeWeb"&&mod.env?.wasm)mod.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
     this.status[name==="onnxRuntimeWeb"?"onnxRuntimeWeb":name]={state:"loaded",url};
     return mod;
+  }
+  async loadDinoV2({model="onnx-community/dinov2-small",dtype="q4",device="wasm",progress_callback}={}){
+    const transformers=await this.load("transformersJs");
+    const pipe=await transformers.pipeline("image-feature-extraction",model,{dtype,device,progress_callback});
+    this.aiPipelines.set("dinoV2",pipe);
+    this.status.dinoV2={state:"model-loaded",model,dtype,device,runtime:"Transformers.js + ONNX Runtime Web",note:"Los pesos se descargan una vez y quedan en caché del navegador cuando está disponible."};
+    this.adapters.set("dinoV2",{run:({image,options={}})=>this.extractDinoV2Features(image,options)});
+    return this.status.dinoV2;
+  }
+  async extractDinoV2Features(image,options={pooling:"mean",normalize:true}){
+    const pipe=this.aiPipelines.get("dinoV2");if(!pipe)throw new Error("Carga primero DINOv2 con loadDinoV2()");
+    return pipe(image,options);
   }
   async loadONNXModel(name,fileOrURL,{executionProviders=["wasm"],graphOptimizationLevel="all"}={}){
     const ort=await this.load("onnxRuntimeWeb");
