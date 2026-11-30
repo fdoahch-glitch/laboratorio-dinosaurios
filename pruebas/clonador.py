@@ -19,7 +19,7 @@ async def main():
             page.on("pageerror",lambda e:errors.append(str(e)));page.on("console",lambda m:errors.append(m.text) if m.type=="error" else None)
             await page.goto("http://127.0.0.1:8771/index.html")
             await page.wait_for_function("window.__ok&&window.DINO_CLONER",timeout=60000)
-            tech = await page.evaluate("""() => {
+            tech = await page.evaluate("""async () => {
               const c = DINO_CLONER.clone.technologyCore;
               const manifest = c.manifest();
               const ik = c.solveFABRIK([[0,0,0],[1,0,0],[2,0,0]],[1,1,0]);
