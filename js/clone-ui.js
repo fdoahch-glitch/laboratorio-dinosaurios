@@ -89,8 +89,8 @@ export function mountCloneWorkbench(scene,controls,canvas){
  });
  $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon listo · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
  $("cw-source-download").onclick=()=>{try{clone.exportSource();status("Descarga exacta del archivo fuente iniciada.");}catch(e){status(e.message);}};
- $("cw-source").onclick=()=>{if(clone.source){clone.source.visible=true;if(clone.work)clone.work.visible=false;sourceVisible=true;status("Vista del GLB original.");}};
- $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
+ $("cw-source").onclick=()=>{if(clone.source){clone.source.visible=true;if(clone.work)clone.work.visible=false;if(clone.helpers)clone.helpers.visible=false;sourceVisible=true;status("Vista del GLB original.");}};
+ $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;if(clone.helpers)clone.helpers.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
  $("cw-export").onclick=async()=>{try{if(clone.helpers)clone.helpers.visible=false;await clone.exportClone();if(clone.helpers)clone.helpers.visible=true;status("Exportación GLB iniciada.");}catch(e){if(clone.helpers)clone.helpers.visible=true;status("Error al exportar: "+e.message);}};
  $("cw-landmark").onchange=e=>selectLandmark(e.target.value);
  $("cw-material").onchange=e=>selectMaterial(e.target.value);
