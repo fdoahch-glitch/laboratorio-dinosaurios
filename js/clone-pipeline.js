@@ -203,6 +203,48 @@ function reparentRigLandmark(work,lm,parentId){
   }mesh.skeleton.update();
  });work.updateMatrixWorld(true);return changed;
 }
+function addCustomRigBone(work,lm){
+ if(!work||!lm)return {added:false,reason:"No hay clon editable"};
+ work.updateMatrixWorld(true);const seen=new Set();let added=0,weighted=0;
+ const bounds=boundsOf(work).size,radius=Math.max(Math.min(bounds.x,bounds.z)*.09,bounds.y*.025,.02),worldPoint=new THREE.Vector3(...lm.position);
+ work.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh||!mesh.skeleton||seen.has(mesh.skeleton))return;seen.add(mesh.skeleton);
+  const skeleton=mesh.skeleton,parent=findBoneForLandmark(skeleton,{id:lm.parent})||skeleton.bones.find(b=>b.name.startsWith("CloneRoot"))||skeleton.bones[0];if(!parent)return;
+  const bone=new THREE.Bone();bone.name="Clone_custom_"+lm.id+"_"+added;bone.userData.landmarkId=lm.id;parent.add(bone);bone.position.copy(parent.worldToLocal(worldPoint.clone()));
+  work.updateMatrixWorld(true);bone.updateMatrixWorld(true);
+  const index=skeleton.bones.length;skeleton.bones.push(bone);skeleton.boneInverses.push(bone.matrixWorld.clone().invert());skeleton.init();added++;
+  work.traverse(target=>{
+   if(!target.isSkinnedMesh||target.skeleton!==skeleton)return;
+   const g=target.geometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;if(!si||!sw||!pos)return;
+   target.geometry=g;const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();
+   target.updateMatrixWorld(true);
+   for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(target.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;
+    const influence=clamp((1-d/(radius*1.5))*.65,0,.65);if(influence<.03)continue;
+    const off=i*4;let slot=0;for(let j=1;j<4;j++)if(weights[off+j]<weights[off+slot])slot=j;
+    idx[off+slot]=index;weights[off+slot]=Math.max(weights[off+slot],influence);const sum=weights[off]+weights[off+1]+weights[off+2]+weights[off+3]||1;
+    for(let j=0;j<4;j++)weights[off+j]/=sum;weighted++;
+   }
+   g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));target.normalizeSkinWeights();
+  });
+ });
+ return {added:added>0,bonesAdded:added,verticesWeighted:weighted,reason:added?null:"No se encontró un esqueleto al que añadir el punto"};
+}
+function removeCustomRigBone(work,lm){
+ if(!work||!lm)return false;const seen=new Set();let removed=false;
+ work.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh||!mesh.skeleton||seen.has(mesh.skeleton))return;seen.add(mesh.skeleton);
+  const skeleton=mesh.skeleton,bone=findBonesForLandmark(skeleton,lm).find(b=>b.userData?.landmarkId===lm.id);if(!bone)return;
+  const index=skeleton.bones.indexOf(bone),parent=bone.parent,parentIndex=parent?skeleton.bones.indexOf(parent):0;if(index<0)return;
+  work.traverse(target=>{
+   if(!target.isSkinnedMesh||target.skeleton!==skeleton)return;
+   const g=target.geometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight;if(!si||!sw)return;
+   const idx=si.array.slice(),weights=sw.array.slice();
+   for(let i=0;i<idx.length;i++){if(idx[i]===index)idx[i]=Math.max(0,parentIndex);else if(idx[i]>index)idx[i]--;}
+   g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));target.geometry=g;target.normalizeSkinWeights();
+  });
+  if(parent)parent.remove(bone);skeleton.bones.splice(index,1);skeleton.boneInverses.splice(index,1);skeleton.init();removed=true;
+ });return removed;
+}
 function addLandmarkHelpers(scene,work,landmarks){
  work.updateMatrixWorld(true);const group=new THREE.Group();group.name="CloneRigLandmarks";const geo=new THREE.SphereGeometry(1,10,8);
  for(const lm of landmarks){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:lm.id==="jaw"?0xffb52e:0x29b6f6,depthTest:false}));m.name="Landmark_"+lm.id;m.position.fromArray(lm.position);m.scale.setScalar(.025);m.userData.landmarkId=lm.id;group.add(m);}
@@ -250,10 +292,10 @@ export class HybridDinoCloner extends EventTarget{
  }
  setLandmark(id,position){const lm=this.landmarks.find(x=>x.id===id);if(!lm)throw new Error("Landmark inexistente");this.undoStack.push({type:"landmark",id,position:[...lm.position]});this.redoStack=[];lm.position=[...position];if(this.helpers){const h=this.helpers.children.find(x=>x.userData.landmarkId===id);if(h)h.position.fromArray(position);}syncRigLandmark(this.work,lm);this.dispatchEvent(new CustomEvent("landmark",{detail:lm}));}
  setLandmarkParent(id,parent){const lm=this.landmarks.find(x=>x.id===id);if(!lm)throw new Error("Landmark inexistente");if(id===parent)throw new Error("Un hueso no puede ser su propio padre");this.undoStack.push({type:"parent",id,parent:lm.parent});this.redoStack=[];lm.parent=parent;reparentRigLandmark(this.work,lm,parent||"root");this.dispatchEvent(new CustomEvent("landmark",{detail:lm}));}
- removeLandmark(id){const lm=this.landmarks.find(x=>x.id===id);if(!lm||!lm.custom)throw new Error("Solo se pueden eliminar puntos personalizados");this.undoStack.push({type:"remove",landmark:{...lm}});this.redoStack=[];this.landmarks=this.landmarks.filter(x=>x.id!==id);this.helpers?.children.filter(x=>x.userData.landmarkId===id).forEach(x=>this.helpers.remove(x));}
- addLandmark(label,position,parent="root"){const id="custom_"+Date.now().toString(36);const lm={id,label,region:"custom",position:[...position],parent,custom:true};this.undoStack.push({type:"add",id});this.landmarks.push(lm);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(position);m.scale.setScalar(.025);m.userData.landmarkId=id;this.helpers.add(m);}return lm;}
- undo(){const a=this.undoStack.pop();if(!a)return false;const lm=this.landmarks.find(x=>x.id===a.id);if(a.type==="landmark"&&lm){this.redoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;this.helpers?.children.find(x=>x.userData.landmarkId===a.id)?.position.fromArray(a.position);syncRigLandmark(this.work,lm);}else if(a.type==="parent"&&lm){this.redoStack.push({type:"parent",id:a.id,parent:lm.parent});lm.parent=a.parent;reparentRigLandmark(this.work,lm,a.parent||"root");}else if(a.type==="add"){this.redoStack.push({type:"restore",landmark:lm});this.landmarks=this.landmarks.filter(x=>x.id!==a.id);this.helpers?.children.filter(x=>x.userData.landmarkId===a.id).forEach(x=>this.helpers.remove(x));}else if(a.type==="remove"){this.redoStack.push({type:"remove",landmark:a.landmark});this.landmarks.push(a.landmark);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(a.landmark.position);m.scale.setScalar(.025);m.userData.landmarkId=a.landmark.id;this.helpers.add(m);}}return true;}
- redo(){const a=this.redoStack.pop();if(!a)return false;if(a.type==="landmark"){const lm=this.landmarks.find(x=>x.id===a.id);if(lm){this.undoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;this.helpers?.children.find(x=>x.userData.landmarkId===a.id)?.position.fromArray(a.position);syncRigLandmark(this.work,lm);}}else if(a.type==="parent"){const lm=this.landmarks.find(x=>x.id===a.id);if(lm){this.undoStack.push({type:"parent",id:a.id,parent:lm.parent});lm.parent=a.parent;reparentRigLandmark(this.work,lm,a.parent||"root");}}else if(a.type==="restore"&&a.landmark){this.landmarks.push(a.landmark);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(a.landmark.position);m.scale.setScalar(.025);m.userData.landmarkId=a.landmark.id;this.helpers.add(m);}}else if(a.type==="remove"){this.undoStack.push({type:"remove",landmark:a.landmark});this.landmarks=this.landmarks.filter(x=>x.id!==a.landmark.id);}return true;}
+ removeLandmark(id){const lm=this.landmarks.find(x=>x.id===id);if(!lm||!lm.custom)throw new Error("Solo se pueden eliminar puntos personalizados");this.undoStack.push({type:"remove",landmark:{...lm}});this.redoStack=[];removeCustomRigBone(this.work,lm);this.landmarks=this.landmarks.filter(x=>x.id!==id);this.helpers?.children.filter(x=>x.userData.landmarkId===id).forEach(x=>this.helpers.remove(x));}
+ addLandmark(label,position,parent="root"){const id="custom_"+Date.now().toString(36);const lm={id,label,region:"custom",position:[...position],parent,custom:true};this.undoStack.push({type:"add",id});this.landmarks.push(lm);addCustomRigBone(this.work,lm);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(position);m.scale.setScalar(.025);m.userData.landmarkId=id;this.helpers.add(m);}return lm;}
+ undo(){const a=this.undoStack.pop();if(!a)return false;const lm=this.landmarks.find(x=>x.id===a.id);if(a.type==="landmark"&&lm){this.redoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;this.helpers?.children.find(x=>x.userData.landmarkId===a.id)?.position.fromArray(a.position);syncRigLandmark(this.work,lm);}else if(a.type==="parent"&&lm){this.redoStack.push({type:"parent",id:a.id,parent:lm.parent});lm.parent=a.parent;reparentRigLandmark(this.work,lm,a.parent||"root");}else if(a.type==="add"){this.redoStack.push({type:"restore",landmark:lm});removeCustomRigBone(this.work,lm);this.landmarks=this.landmarks.filter(x=>x.id!==a.id);this.helpers?.children.filter(x=>x.userData.landmarkId===a.id).forEach(x=>this.helpers.remove(x));}else if(a.type==="remove"){this.redoStack.push({type:"remove",landmark:a.landmark});this.landmarks.push(a.landmark);addCustomRigBone(this.work,a.landmark);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(a.landmark.position);m.scale.setScalar(.025);m.userData.landmarkId=a.landmark.id;this.helpers.add(m);}}return true;}
+ redo(){const a=this.redoStack.pop();if(!a)return false;if(a.type==="landmark"){const lm=this.landmarks.find(x=>x.id===a.id);if(lm){this.undoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;this.helpers?.children.find(x=>x.userData.landmarkId===a.id)?.position.fromArray(a.position);syncRigLandmark(this.work,lm);}}else if(a.type==="parent"){const lm=this.landmarks.find(x=>x.id===a.id);if(lm){this.undoStack.push({type:"parent",id:a.id,parent:lm.parent});lm.parent=a.parent;reparentRigLandmark(this.work,lm,a.parent||"root");}}else if(a.type==="restore"&&a.landmark){this.landmarks.push(a.landmark);addCustomRigBone(this.work,a.landmark);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(a.landmark.position);m.scale.setScalar(.025);m.userData.landmarkId=a.landmark.id;this.helpers.add(m);}}else if(a.type==="remove"){this.undoStack.push({type:"remove",landmark:a.landmark});removeCustomRigBone(this.work,a.landmark);this.landmarks=this.landmarks.filter(x=>x.id!==a.landmark.id);}return true;}
  resetToSource(){if(this.work){this.scene.remove(this.work);disposeTree(this.work);this.work=null;}if(this.helpers?.parent){this.helpers.parent.remove(this.helpers);disposeTree(this.helpers);}this.helpers=null;this.cloneReport=null;}
  exportSource(){if(!this.sourceBuffer)throw new Error("No hay archivo fuente importado");const blob=new Blob([this.sourceBuffer],{type:this.sourceFileName?.toLowerCase().endsWith(".glb")?"model/gltf-binary":"model/gltf+json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=this.sourceFileName||"original.glb";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);return this.sourceHash;}
  exportClone(){if(!this.work)throw new Error("No hay clon generado");return new Promise((resolve,reject)=>{const exporter=new GLTFExporter();exporter.parse(this.work,result=>{const blob=new Blob([result],{type:"model/gltf-binary"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="dinosaurio_clon_procedural.glb";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);resolve(this.cloneReport);},reject,{binary:true,animations:[...this.sourceAnimations,...this.cloneAnimations],onlyVisible:true});});}
