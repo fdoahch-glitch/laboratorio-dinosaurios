@@ -119,6 +119,19 @@ export class DinoTechnologyCore {
     if(preserveNamed&&fn.keepUniqueNames)await doc.transform(fn.keepUniqueNames());
     const out=await io.writeBinary(doc);return out.buffer.slice(out.byteOffset,out.byteOffset+out.byteLength);
   }
+  async checkLocalEngines(){
+    try{
+      const response=await fetch(this.serviceURL+"/health");if(!response.ok)throw new Error("HTTP "+response.status);
+      const data=await response.json();
+      for(const [name,info] of Object.entries(data.engines||{}))this.status[name]={state:info.available?"ready":"dependency-missing",...info};
+      this.status.localService={state:"connected",url:this.serviceURL};
+      return data;
+    }catch(error){
+      this.status.localService={state:"offline",url:this.serviceURL,error:error.message};
+      for(const name of ["trimesh","quadriFlow","instantMeshes","rigify","xatlas"])if(this.status[name]?.state!=="ready")this.status[name]={state:"service-offline",detail:"Inicia tools/start_technology_service.bat"};
+      throw error;
+    }
+  }
   async localEngine(engine,operation,payload,{timeout=120000}={}){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
     try{
