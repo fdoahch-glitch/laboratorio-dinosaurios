@@ -118,22 +118,40 @@ function addGeneratedRig(mesh,landmarks){
 }
 function augmentJawRig(work,landmarks){
  const jaw=landmarks.find(x=>x.id==="jaw");if(!jaw)return {added:false,reason:"No existe landmark de mandíbula"};
- const skinned=collect(work).meshes.filter(m=>m.isSkinnedMesh);if(!skinned.length)return {added:false,reason:"No hay malla skinned para asignar pesos"};
- const done=new Set();let added=0,weighted=0,existing=0;
- for(const mesh of skinned){const skeleton=mesh.skeleton;if(done.has(skeleton))continue;done.add(skeleton);
-  if(skeleton.bones.some(b=>/jaw|mandib|lower.?jaw/i.test(b.name))){existing++;continue;}
-  const parent=skeleton.bones.find(b=>/facial|head|skull|cranium/i.test(b.name))||skeleton.bones[0];if(!parent)continue;
-  const worldPoint=new THREE.Vector3(...jaw.position),local=parent.worldToLocal(worldPoint.clone()),bone=new THREE.Bone();bone.name="Clone_jaw";parent.add(bone);bone.position.copy(local);
-  work.updateMatrixWorld(true);bone.updateMatrixWorld(true);
-  const index=skeleton.bones.length;skeleton.bones.push(bone);skeleton.boneInverses.push(bone.matrixWorld.clone().invert());skeleton.init();
-  const g=mesh.geometry.clone();mesh.geometry=g;const si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
-  if(si&&sw){mesh.updateMatrixWorld(true);const v=new THREE.Vector3(),idx=si.array.slice(),weights=sw.array.slice(),box=boundsOf(work).size,radius=Math.max(Math.min(box.x,box.z)*.1,box.y*.025,.02);
-   for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;const influence=clamp((1-d/(radius*1.5))*.62,0,.62);if(influence<.03)continue;const off=i*4;let slot=0;for(let j=1;j<4;j++)if(weights[off+j]<weights[off+slot])slot=j;idx[off+slot]=index;weights[off+slot]=Math.max(weights[off+slot],influence);const sum=weights[off]+weights[off+1]+weights[off+2]+weights[off+3]||1;for(let j=0;j<4;j++)weights[off+j]/=sum;weighted++;}
-   g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));mesh.normalizeSkinWeights();
+ const meshes=collect(work).meshes.filter(m=>m.isSkinnedMesh);if(!meshes.length)return {added:false,reason:"No hay malla skinned para asignar pesos"};
+ work.updateMatrixWorld(true);
+ const jawBySkeleton=new Map();let bonesAdded=0,existing=0,weighted=0,meshesWeighted=0;
+ const worldPoint=new THREE.Vector3(...jaw.position),box=boundsOf(work).size,radius=Math.max(Math.min(box.x,box.z)*.1,box.y*.025,.02);
+ for(const mesh of meshes){
+  const skeleton=mesh.skeleton;if(!skeleton)continue;
+  let jawIndex=jawBySkeleton.get(skeleton);
+  if(jawIndex===undefined){
+   jawIndex=skeleton.bones.findIndex(b=>/jaw|mandib|lower.?jaw/i.test(b.name));
+   if(jawIndex>=0)existing++;
+   else{
+    const parent=skeleton.bones.find(b=>/facial|head|skull|cranium/i.test(b.name))||skeleton.bones[0];if(!parent)continue;
+    const local=parent.worldToLocal(worldPoint.clone()),bone=new THREE.Bone();bone.name="Clone_jaw";parent.add(bone);bone.position.copy(local);
+    work.updateMatrixWorld(true);bone.updateMatrixWorld(true);
+    jawIndex=skeleton.bones.length;skeleton.bones.push(bone);skeleton.boneInverses.push(bone.matrixWorld.clone().invert());skeleton.init();bonesAdded++;
+   }
+   jawBySkeleton.set(skeleton,jawIndex);
   }
-  added++;
+  const g=mesh.geometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
+  if(!si||!sw||!pos)continue;
+  mesh.geometry=g;const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();let meshChanged=0;
+  mesh.updateMatrixWorld(true);
+  for(let i=0;i<pos.count;i++){
+   v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;
+   const influence=clamp((1-d/(radius*1.5))*.62,0,.62);if(influence<.03)continue;
+   const off=i*4;let slot=0;for(let j=1;j<4;j++)if(weights[off+j]<weights[off+slot])slot=j;
+   idx[off+slot]=jawIndex;weights[off+slot]=Math.max(weights[off+slot],influence);
+   const sum=weights[off]+weights[off+1]+weights[off+2]+weights[off+3]||1;
+   for(let j=0;j<4;j++)weights[off+j]/=sum;meshChanged++;weighted++;
+  }
+  g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));mesh.normalizeSkinWeights();
+  if(meshChanged)meshesWeighted++;
  }
- return {added:added>0,bonesAdded:added,existingJawRigs:existing,verticesWeighted:weighted,method:"jaw auxiliar con pesos por proximidad; requiere revisión/pintura"};
+ return {added:bonesAdded>0||existing>0,bonesAdded,existingJawRigs:existing,verticesWeighted:weighted,meshesWeighted,method:"mandíbula auxiliar por proximidad aplicada a todas las mallas del esqueleto; requiere revisión/pintura"};
 }
 function createRig(work,landmarks){
  const info=collect(work),existing=info.meshes.filter(m=>m.isSkinnedMesh);
