@@ -231,14 +231,15 @@ function addCustomRigBone(work,lm){
   work.traverse(target=>{
    if(!target.isSkinnedMesh||target.skeleton!==skeleton)return;
    const previousGeometry=target.geometry,g=previousGeometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;if(!si||!sw||!pos)return;
-   target.geometry=g;previousGeometry.dispose();const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();
+   target.geometry=g;previousGeometry.dispose();const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();let assigned=0,bestIndex=-1,bestDistance=Infinity;
    target.updateMatrixWorld(true);
-   for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(target.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;
+   for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(target.matrixWorld);const d=v.distanceTo(worldPoint);if(d<bestDistance){bestDistance=d;bestIndex=i;}if(d>radius*1.5)continue;
     const influence=clamp((1-d/(radius*1.5))*.65,0,.65);if(influence<.03)continue;
     const off=i*4;let slot=0;for(let j=1;j<4;j++)if(weights[off+j]<weights[off+slot])slot=j;
     idx[off+slot]=index;weights[off+slot]=Math.max(weights[off+slot],influence);const sum=weights[off]+weights[off+1]+weights[off+2]+weights[off+3]||1;
-    for(let j=0;j<4;j++)weights[off+j]/=sum;weighted++;
+    for(let j=0;j<4;j++)weights[off+j]/=sum;weighted++;assigned++;
    }
+   if(!assigned&&bestIndex>=0){const off=bestIndex*4;let slot=0;for(let j=1;j<4;j++)if(weights[off+j]<weights[off+slot])slot=j;idx[off+slot]=index;weights[off+slot]=.35;const sum=weights[off]+weights[off+1]+weights[off+2]+weights[off+3]||1;for(let j=0;j<4;j++)weights[off+j]/=sum;weighted++;}
    g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));target.normalizeSkinWeights();
   });
  });
