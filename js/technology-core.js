@@ -4,7 +4,7 @@ import * as THREE from "../vendor/three/three.js";
 
 export const TECHNOLOGY_MANIFEST = Object.freeze({
   onnxRuntimeWeb:{id:"onnxRuntimeWeb",kind:"runtime",license:"MIT",mode:"browser-wasm-cpu",requires:"modelo ONNX compatible"},
-  mobileSAM:{id:"mobileSAM",kind:"ai-model",license:"Apache-2.0",mode:"onnx-adapter",requires:"pesos MobileSAM exportados a ONNX"},
+  mobileSAM:{id:"mobileSAM",kind:"ai-model",license:"Apache-2.0",mode:"onnx-adapter",requires:"pesos ONNX públicos, descargados y verificados por SHA-256"},
   meshBVH:{id:"meshBVH",kind:"geometry",license:"MIT",mode:"browser",requires:"three-mesh-bvh compatible con Three.js r170"},
   trimesh:{id:"trimesh",kind:"geometry",license:"MIT",mode:"local-python",requires:"servicio local + trimesh"},
   quadriFlow:{id:"quadriFlow",kind:"retopology",license:"MIT",mode:"local-engine",requires:"binario QuadriFlow"},
