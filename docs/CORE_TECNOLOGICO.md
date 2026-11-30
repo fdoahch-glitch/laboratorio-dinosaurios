@@ -46,6 +46,13 @@ const result = await cloner.runTechnologyPlan([
   { technology: "fabrikIK", args: { points, target } },
   { technology: "voxelHeatDiffusion", args: { geometry, seeds } }
 ]);
+
+// Pipeline secuencial que aplica motores geométricos sobre la copia editable
+const applied = await cloner.runCloneTechnologyPlan([
+  { technology: "trimesh" },
+  { technology: "xatlas" },
+  { technology: "instantMeshes", options: { targetFaces: 12000 } }
+]);
 ```
 
 ## Servicio local Windows
