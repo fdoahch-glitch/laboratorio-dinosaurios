@@ -222,7 +222,7 @@ Se incorporó una primera implementación funcional del flujo híbrido en códig
 
 ### Integrado en código
 - [x] Importación de GLB y GLTF autocontenido desde archivo y cálculo SHA-256 del original.
-- [x] Separación entre objeto fuente y clon de trabajo; la fuente se mantiene disponible para volver a visualizarla.
+- [x] Separación entre objeto fuente y clon de trabajo; la fuente se mantiene disponible para volver a visualizarla y se conserva el buffer binario para descargar el archivo original idéntico.
 - [x] Clonado de jerarquía skinned mediante SkeletonUtils para evitar que el clon comparta los huesos vivos del original.
 - [x] Informe inicial de mallas, vértices, triángulos, huesos, mallas skinned, clips, materiales PBR, mapas, texturas y morph targets.
 - [x] Perfil geométrico local inicial de familia, orientación probable, proporciones y confianza.
