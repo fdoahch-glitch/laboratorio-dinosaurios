@@ -23,6 +23,7 @@ async def main():
             await page.locator("#cw-import").click()
             await page.wait_for_function("!document.querySelector('#cw-generate').disabled",timeout=30000)
             meta=await page.evaluate("DINO_CLONER.clone.sourceMetadata")
+            DINO_LANDMARKS = await page.evaluate("DINO_CLONER.clone.landmarks")
             assert meta["sha256"] and meta["bones"]>0 and meta["textureCount"]>0,meta
             await page.locator("#cw-generate").click()
             await page.wait_for_function("DINO_CLONER.clone.cloneMetadata!==null",timeout=60000)
@@ -31,8 +32,10 @@ async def main():
             assert result["bones"]>0
             assert result["segmentation"]["sampledVertices"]>0
             assert result["jawRig"]["bonesAdded"]>0 or result["jawRig"]["existingJawRigs"]>0 or not result["rig"].get("preserved",False)
-            assert result["boneLandmarkMap"].get("head")
+            assert any(item["id"] == "head" for item in DINO_LANDMARKS)
             assert await page.evaluate("DINO_CLONER.clone.source.visible===false && DINO_CLONER.clone.work.visible===true")
+            assert await page.locator("#cw-anim option").count() >= 1
+            assert await page.evaluate("DINO_CLONER.clone.helpers.parent===LAB.sc")
             async with page.expect_download(timeout=60000) as download:
                 await page.locator("#cw-export").click()
             file=await download.value
