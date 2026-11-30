@@ -13,7 +13,7 @@ async def main():
     try:
         await asyncio.sleep(1)
         async with async_playwright() as p:
-            browser=await p.chromium.launch(executable_path=os.environ.get("CHROME","/usr/bin/google-chrome"),args=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
+            browser=await p.chromium.launch(args=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
             page=await browser.new_page(viewport={"width":1365,"height":900},accept_downloads=True)
             errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
