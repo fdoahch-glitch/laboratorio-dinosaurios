@@ -62,6 +62,8 @@ async def main():
                 await page.locator("#cw-export").click(timeout=120000)
             file=await download.value
             await file.save_as(OUT)
+            export_report=await page.evaluate("DINO_CLONER.clone.cloneReport.export")
+            assert export_report["optimized"] is True,export_report
             assert os.path.getsize(OUT)>100000
             await page.locator("#cw-file").set_input_files(OUT)
             await page.locator("#cw-import").click()
