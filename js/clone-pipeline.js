@@ -139,7 +139,7 @@ function addGeneratedRig(mesh,landmarks,rigIndex=0){
  for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);const ds=joints.map((j,k)=>({k,d:v.distanceToSquared(j)})).sort((a,b)=>a.d-b.d).slice(0,4),inv=ds.map(q=>1/Math.max(q.d,1e-5)),sum=inv.reduce((a,b)=>a+b,0);ds.forEach((q,j)=>{indices[i*4+j]=q.k;weights[i*4+j]=inv[j]/sum;});}
  g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(indices,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));
  const skinned=new THREE.SkinnedMesh(g,mesh.material);skinned.name=(mesh.name||"Clone_SkinnedMesh")+"_Rigged";skinned.position.copy(mesh.position);skinned.quaternion.copy(mesh.quaternion);skinned.scale.copy(mesh.scale);skinned.matrix.copy(mesh.matrix);skinned.matrixAutoUpdate=mesh.matrixAutoUpdate;skinned.visible=mesh.visible;skinned.layers.mask=mesh.layers.mask;skinned.renderOrder=mesh.renderOrder;skinned.userData={...mesh.userData};if(mesh.morphTargetInfluences)skinned.morphTargetInfluences=mesh.morphTargetInfluences.slice();if(mesh.morphTargetDictionary)skinned.morphTargetDictionary={...mesh.morphTargetDictionary};skinned.castShadow=mesh.castShadow;skinned.receiveShadow=mesh.receiveShadow;skinned.frustumCulled=mesh.frustumCulled;
- mesh.parent.add(skinned);mesh.parent.remove(mesh);const skeleton=new THREE.Skeleton(bones);skinned.add(rootBone);skinned.bind(skeleton);skinned.normalizeSkinWeights();
+ mesh.parent.add(skinned);mesh.parent.remove(mesh);mesh.geometry.dispose();const skeleton=new THREE.Skeleton(bones);skinned.add(rootBone);skinned.bind(skeleton);skinned.normalizeSkinWeights();
  return {added:true,bones:bones.length,rigIndex,method:"pesos geométricos por proximidad a articulaciones (requiere revisión)"};
 }
 function augmentJawRig(work,landmarks){
@@ -162,9 +162,9 @@ function augmentJawRig(work,landmarks){
    }
    jawBySkeleton.set(skeleton,jawIndex);
   }
-  const g=mesh.geometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
+  const previousGeometry=mesh.geometry,g=previousGeometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;
   if(!si||!sw||!pos)continue;
-  mesh.geometry=g;const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();let meshChanged=0;
+  mesh.geometry=g;previousGeometry.dispose();const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();let meshChanged=0;
   mesh.updateMatrixWorld(true);
   for(let i=0;i<pos.count;i++){
    v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;
@@ -230,8 +230,8 @@ function addCustomRigBone(work,lm){
   const index=skeleton.bones.length;skeleton.bones.push(bone);skeleton.boneInverses.push(bone.matrixWorld.clone().invert());skeleton.init();added++;
   work.traverse(target=>{
    if(!target.isSkinnedMesh||target.skeleton!==skeleton)return;
-   const g=target.geometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;if(!si||!sw||!pos)return;
-   target.geometry=g;const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();
+   const previousGeometry=target.geometry,g=previousGeometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight,pos=g.attributes.position;if(!si||!sw||!pos)return;
+   target.geometry=g;previousGeometry.dispose();const idx=si.array.slice(),weights=sw.array.slice(),v=new THREE.Vector3();
    target.updateMatrixWorld(true);
    for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(target.matrixWorld);const d=v.distanceTo(worldPoint);if(d>radius*1.5)continue;
     const influence=clamp((1-d/(radius*1.5))*.65,0,.65);if(influence<.03)continue;
@@ -252,10 +252,10 @@ function removeCustomRigBone(work,lm){
   const index=skeleton.bones.indexOf(bone),parent=bone.parent,parentIndex=parent?skeleton.bones.indexOf(parent):0;if(index<0)return;
   work.traverse(target=>{
    if(!target.isSkinnedMesh||target.skeleton!==skeleton)return;
-   const g=target.geometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight;if(!si||!sw)return;
+   const previousGeometry=target.geometry,g=previousGeometry.clone(),si=g.attributes.skinIndex,sw=g.attributes.skinWeight;if(!si||!sw)return;
    const idx=si.array.slice(),weights=sw.array.slice();
    for(let i=0;i<idx.length;i++){if(idx[i]===index)idx[i]=Math.max(0,parentIndex);else if(idx[i]>index)idx[i]--;}
-   g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));target.geometry=g;target.normalizeSkinWeights();
+   g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(idx,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));target.geometry=g;previousGeometry.dispose();target.normalizeSkinWeights();
   });
   if(parent)parent.remove(bone);skeleton.bones.splice(index,1);skeleton.boneInverses.splice(index,1);skeleton.init();removed=true;
  });return removed;
