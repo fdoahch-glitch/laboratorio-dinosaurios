@@ -33,9 +33,9 @@ export function mountCloneWorkbench(scene,controls,canvas){
  function renderCoords(){
   const host=$("cw-coords");host.innerHTML="";if(!selected)return;
   ["X","Y","Z"].forEach((axis,i)=>{const l=document.createElement("label"),s=document.createElement("span"),n=document.createElement("input");s.textContent=axis;n.type="number";n.step="0.01";n.value=Number(selected.position[i]).toFixed(3);n.onchange=()=>{const p=[...selected.position];p[i]=Number(n.value)||0;clone.setLandmark(selected.id,p);selected=clone.landmarks.find(x=>x.id===selected.id);};l.append(s,n);host.append(l);});
-  const l=document.createElement("label"),s=document.createElement("span"),p=document.createElement("select");s.textContent="Hueso padre";clone.landmarks.filter(x=>x.id!==selected.id).forEach(x=>p.add(new Option(x.label,x.id)));p.value=selected.parent||"root";p.onchange=()=>clone.setLandmarkParent(selected.id,p.value);l.append(s,p);host.append(l);$("cw-mirror").disabled=false;$("cw-delete").disabled=!selected.custom;
+  const l=document.createElement("label"),s=document.createElement("span"),p=document.createElement("select");s.textContent="Hueso padre";clone.landmarks.filter(x=>x.id!==selected.id).forEach(x=>p.add(new Option(x.label,x.id)));p.value=selected.parent||"root";p.disabled=selected.id==="root";p.onchange=()=>clone.setLandmarkParent(selected.id,p.value);l.append(s,p);host.append(l);$("cw-mirror").disabled=false;$("cw-delete").disabled=!selected.custom;
  }
- function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);syncHistory();}
+ function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);$("cw-add").disabled=!clone.work;syncHistory();}
  function syncHistory(){$("cw-undo").disabled=!clone.undoStack.length;$("cw-redo").disabled=!clone.redoStack.length;}
  function reportText(r){return JSON.stringify({archivo:r.file,tamaño:r.bytes,sha256:r.sha256,mallas:r.meshes,vertices:r.vertices,triangulos:Math.round(r.triangles),esqueleto:r.bones,mallasSkinned:r.skinnedMeshes,animaciones:r.clips,materiales:r.materials,texturas:r.textureCount,morphTargets:r.morphTargets,perfil:r.profile},null,2);}
  $("cw-import").onclick=async()=>{
@@ -52,7 +52,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
   $("cw-report").textContent=JSON.stringify({informeFuente:clone.report,resultado:e.detail},null,2);
   renderLandmarks();status("Clon derivado creado. Original intacto y oculto para comparar.");
   if(cloneMixer){cloneMixer.stopAllAction();cloneMixer=null;}
-  if(clone.sourceAnimations.length&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=[...clone.sourceAnimations,...clone.cloneAnimations].map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
+  if((clone.sourceAnimations.length||clone.cloneAnimations.length)&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=[...clone.sourceAnimations,...clone.cloneAnimations].map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
  });
  $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon listo · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
  $("cw-source").onclick=()=>{if(clone.source){clone.source.visible=true;if(clone.work)clone.work.visible=false;sourceVisible=true;status("Vista del GLB original.");}};
