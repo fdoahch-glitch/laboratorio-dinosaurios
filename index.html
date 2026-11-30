@@ -1,0 +1,22 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Laboratorio de dinosaurios chilenos</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a9d4e8;font:13px system-ui,sans-serif;color:#222}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;flex-wrap:wrap;padding:8px;background:#fffc;backdrop-filter:blur(6px);align-items:center;z-index:3}
+button,select{font:inherit;padding:6px 10px;border:1px solid #0003;border-radius:8px;background:#fff;cursor:pointer}
+button.on{background:#2a7;color:#fff}
+#pn{position:fixed;top:0;right:0;bottom:44px;width:310px;overflow:auto;background:#fffe;padding:8px;transform:translateX(100%);transition:.2s;z-index:2}
+#pn.o{transform:none}
+details{margin-bottom:6px;border:1px solid #0002;border-radius:8px;padding:4px 8px;background:#fff}
+summary{cursor:pointer;font-weight:600}
+label{display:flex;align-items:center;gap:6px;margin:3px 0}label span{flex:1}label input[type=range]{flex:1.4}label b{width:34px;text-align:right;font-weight:400}
+.row{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}
+pre{white-space:pre-wrap;margin:4px 0;font-size:11px}
+#ld{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;z-index:1;pointer-events:none}
+#fps{margin-left:auto;opacity:.6}
+</style></head><body>
+<canvas id="c"></canvas><div id="ld">Generando dinosaurio…</div>
+<div id="bar"><button id="ed">⚙ Editor</button><button data-m="run">Correr</button><button data-m="walk">Caminar</button><button data-m="idle">Quieto</button><button id="ps">⏸</button><span id="fps"></span></div>
+<div id="pn"></div>
+<script type="module" src="js/lab.js"></script>
+</body></html>
