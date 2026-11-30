@@ -1,0 +1,50 @@
+"""Prueba de regresión del importador/clonador híbrido GLB. Uso: python3 pruebas/clonador.py"""
+import asyncio, os, subprocess, sys, time
+from playwright.async_api import async_playwright
+
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSET=os.path.join(ROOT,"assets","gonkoken.glb")
+OUT="/tmp/dino_clone_test.glb"
+
+async def main():
+    if not os.path.isfile(ASSET):
+        raise SystemExit("Falta assets/gonkoken.glb")
+    server=subprocess.Popen([sys.executable,"-m","http.server","8771","-d",ROOT],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        await asyncio.sleep(1)
+        async with async_playwright() as p:
+            browser=await p.chromium.launch(executable_path=os.environ.get("CHROME","/usr/bin/google-chrome"),args=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
+            page=await browser.new_page(viewport={"width":1365,"height":900},accept_downloads=True)
+            errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            await page.goto("http://127.0.0.1:8771/index.html")
+            await page.wait_for_function("window.__ok&&window.DINO_CLONER",timeout=60000)
+            await page.locator("#cw-file").set_input_files(ASSET)
+            await page.locator("#cw-import").click()
+            await page.wait_for_function("!document.querySelector('#cw-generate').disabled",timeout=30000)
+            meta=await page.evaluate("DINO_CLONER.clone.sourceMetadata")
+            assert meta["sha256"] and meta["bones"]>0 and meta["textureCount"]>0,meta
+            await page.locator("#cw-generate").click()
+            await page.wait_for_function("DINO_CLONER.clone.cloneMetadata!==null",timeout=60000)
+            result=await page.evaluate("DINO_CLONER.clone.cloneMetadata")
+            assert result["sourceHash"]==meta["sha256"]
+            assert result["bones"]>0
+            assert result["segmentation"]["sampledVertices"]>0
+            assert await page.evaluate("DINO_CLONER.clone.source.visible===false && DINO_CLONER.clone.work.visible===true")
+            async with page.expect_download(timeout=60000) as download:
+                await page.locator("#cw-export").click()
+            file=await download.value
+            await file.save_as(OUT)
+            assert os.path.getsize(OUT)>100000
+            print("IMPORT: OK",meta["sha256"],"mallas",meta["meshes"],"huesos",meta["bones"])
+            print("CLON: OK",result["profile"]["family"],"segmentación",result["segmentation"]["sampledVertices"],"clips",result["generatedClips"])
+            print("EXPORT: OK",os.path.getsize(OUT),"bytes")
+            print("ERRORES:",errors)
+            if errors: raise AssertionError(errors)
+            await browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=5)
+
+if __name__=="__main__":
+    asyncio.run(main())
