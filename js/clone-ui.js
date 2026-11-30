@@ -19,6 +19,14 @@ export function mountCloneWorkbench(scene,controls,canvas){
  <progress id="cw-progress" max="100" value="0"></progress><div id="cw-status" class="cw-status">Esperando un modelo.</div>
  <div class="cw-row"><button id="cw-source" disabled>Ver original</button><button id="cw-clone" disabled>Ver clon</button><button id="cw-export" disabled>EXPORTAR CLON GLB</button></div>
  <div class="cw-title">Diagnóstico anatómico y PBR</div><pre id="cw-report">Importa un dinosaurio para obtener el análisis.</pre>
+ <div class="cw-title">Editor PBR y pintura de textura UV</div>
+ <select id="cw-material" disabled></select>
+ <label><span>Color base</span><input id="cw-basecolor" type="color" value="#ffffff" disabled></label>
+ <label><span>Rugosidad</span><input id="cw-roughness" type="range" min="0" max="1" step="0.01" value="0.8" disabled></label>
+ <label><span>Metallic</span><input id="cw-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label>
+ <label><span>Pincel</span><input id="cw-brushcolor" type="color" value="#ffffff"><input id="cw-brushsize" type="range" min="2" max="90" value="18"></label>
+ <canvas id="cw-paint" width="512" height="512" style="display:block;width:100%;max-height:220px;object-fit:contain;background:#fff;border:1px solid #54717c;border-radius:8px;touch-action:none"></canvas>
+ <div class="muted">Pintura 2D sobre el mapa UV base color seleccionado. Se conserva el mapa original del archivo fuente.</div>
  <div class="cw-title">Animaciones preservadas y generadas</div><div class="cw-row"><select id="cw-anim" disabled></select><button id="cw-play" disabled>Reproducir</button></div>
  <div class="cw-title">Editor de puntos del rig</div>
  <select id="cw-landmark" disabled></select>
@@ -29,12 +37,26 @@ export function mountCloneWorkbench(scene,controls,canvas){
  `;
  document.body.appendChild(box);
  const $=id=>box.querySelector("#"+id),status=t=>{$("cw-status").textContent=t;};
- let sourceVisible=true,cloneMixer=null,cloneActions=[],selected=null;
+ let sourceVisible=true,cloneMixer=null,cloneActions=[],selected=null,materialEntries=[],activeMaterial=null,paintTexture=null,painting=false;
  function selectLandmark(id){selected=clone.landmarks.find(x=>x.id===id);if(!selected)return;$("cw-landmark").value=id;renderCoords();}
  function renderCoords(){
   const host=$("cw-coords");host.innerHTML="";if(!selected)return;
   ["X","Y","Z"].forEach((axis,i)=>{const l=document.createElement("label"),s=document.createElement("span"),n=document.createElement("input");s.textContent=axis;n.type="number";n.step="0.01";n.value=Number(selected.position[i]).toFixed(3);n.onchange=()=>{const p=[...selected.position];p[i]=Number(n.value)||0;clone.setLandmark(selected.id,p);selected=clone.landmarks.find(x=>x.id===selected.id);};l.append(s,n);host.append(l);});
   const l=document.createElement("label"),s=document.createElement("span"),p=document.createElement("select");s.textContent="Hueso padre";clone.landmarks.filter(x=>x.id!==selected.id).forEach(x=>p.add(new Option(x.label,x.id)));p.value=selected.parent||"root";p.disabled=selected.id==="root";p.onchange=()=>clone.setLandmarkParent(selected.id,p.value);l.append(s,p);host.append(l);$("cw-mirror").disabled=false;$("cw-delete").disabled=!selected.custom;
+ }
+ function refreshMaterials(){
+  const sel=$("cw-material");sel.innerHTML="";materialEntries=[];if(!clone.work){sel.disabled=true;return;}
+  clone.work.traverse(mesh=>{if(!mesh.isMesh||!mesh.material)return;(Array.isArray(mesh.material)?mesh.material:[mesh.material]).forEach((m,i)=>materialEntries.push({mesh,material:m,label:(mesh.name||"Malla")+" · "+(m.name||"Material "+(i+1))}));});
+  materialEntries.forEach((e,i)=>sel.add(new Option(e.label,String(i))));sel.disabled=!materialEntries.length;
+  if(materialEntries.length)selectMaterial(0);
+ }
+ function selectMaterial(index){
+  activeMaterial=materialEntries[Number(index)];if(!activeMaterial)return;const m=activeMaterial.material,canvas=$("cw-paint"),ctx=canvas.getContext("2d");
+  let tex=m.map;
+  if(tex?.image){const img=tex.image;canvas.width=img.width||img.videoWidth||512;canvas.height=img.height||img.videoHeight||512;ctx.clearRect(0,0,canvas.width,canvas.height);try{ctx.drawImage(img,0,0,canvas.width,canvas.height);}catch(e){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);}
+   const isolated=tex.clone();isolated.image=canvas;isolated.needsUpdate=true;m.map=isolated;paintTexture=isolated;
+  }else{canvas.width=canvas.height=512;ctx.fillStyle="#ffffff";ctx.fillRect(0,0,512,512);paintTexture=new THREE.CanvasTexture(canvas);m.map=paintTexture;m.needsUpdate=true;}
+  $("cw-basecolor").disabled=false;$("cw-basecolor").value="#"+(m.color?.getHexString?.()||"ffffff");$("cw-roughness").disabled=false;$("cw-roughness").value=m.roughness??0.8;$("cw-metalness").disabled=false;$("cw-metalness").value=m.metalness??0;
  }
  function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);$("cw-add").disabled=!clone.work;syncHistory();}
  function syncHistory(){$("cw-undo").disabled=!clone.undoStack.length;$("cw-redo").disabled=!clone.redoStack.length;}
@@ -51,7 +73,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  clone.addEventListener("generated",e=>{
   $("cw-export").disabled=false;$("cw-clone").disabled=false;clone.source.visible=false;sourceVisible=false;
   $("cw-report").textContent=JSON.stringify({informeFuente:clone.report,resultado:e.detail},null,2);
-  renderLandmarks();status("Clon derivado creado. Original intacto y oculto para comparar.");
+  renderLandmarks();refreshMaterials();status("Clon derivado creado. Original intacto y oculto para comparar.");
   if(cloneMixer){cloneMixer.stopAllAction();cloneMixer=null;}
   if((clone.sourceAnimations.length||clone.cloneAnimations.length)&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=[...clone.sourceAnimations,...clone.cloneAnimations].map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
  });
@@ -60,6 +82,15 @@ export function mountCloneWorkbench(scene,controls,canvas){
  $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
  $("cw-export").onclick=async()=>{try{if(clone.helpers)clone.helpers.visible=false;await clone.exportClone();if(clone.helpers)clone.helpers.visible=true;status("Exportación GLB iniciada.");}catch(e){if(clone.helpers)clone.helpers.visible=true;status("Error al exportar: "+e.message);}};
  $("cw-landmark").onchange=e=>selectLandmark(e.target.value);
+ $("cw-material").onchange=e=>selectMaterial(e.target.value);
+ $("cw-basecolor").oninput=e=>{if(activeMaterial?.material.color)activeMaterial.material.color.set(e.target.value);};
+ $("cw-roughness").oninput=e=>{if(activeMaterial)activeMaterial.material.roughness=Number(e.target.value);};
+ $("cw-metalness").oninput=e=>{if(activeMaterial)activeMaterial.material.metalness=Number(e.target.value);};
+ const paintCanvas=$("cw-paint"),paintCtx=paintCanvas.getContext("2d");
+ const paintPoint=e=>{const r=paintCanvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*paintCanvas.width,y:(e.clientY-r.top)/r.height*paintCanvas.height};};
+ paintCanvas.addEventListener("pointerdown",e=>{if(!activeMaterial)return;painting=true;paintCanvas.setPointerCapture(e.pointerId);const p=paintPoint(e);paintCtx.beginPath();paintCtx.moveTo(p.x,p.y);paintCtx.strokeStyle=$("cw-brushcolor").value;paintCtx.lineWidth=Number($("cw-brushsize").value)*paintCanvas.width/Math.max(1,paintCanvas.clientWidth);paintCtx.lineCap="round";paintCtx.lineJoin="round";paintCtx.lineTo(p.x+.01,p.y+.01);paintCtx.stroke();if(paintTexture)paintTexture.needsUpdate=true;});
+ paintCanvas.addEventListener("pointermove",e=>{if(!painting)return;const p=paintPoint(e);paintCtx.lineTo(p.x,p.y);paintCtx.stroke();if(paintTexture)paintTexture.needsUpdate=true;});
+ const endPaint=()=>{if(!painting)return;painting=false;if(paintTexture)paintTexture.needsUpdate=true;};paintCanvas.addEventListener("pointerup",endPaint);paintCanvas.addEventListener("pointercancel",endPaint);
  $("cw-play").onclick=()=>{if(!cloneActions.length)return;cloneActions.forEach(a=>a.stop());cloneActions[Number($("cw-anim").value)]?.reset().play();};
  $("cw-anim").onchange=()=>{if(!cloneActions.length)return;cloneActions.forEach(a=>a.stop());cloneActions[Number($("cw-anim").value)]?.reset().play();};
  $("cw-mirror").onclick=()=>{if(!selected)return;const p=[...selected.position];p[0]=-p[0];clone.setLandmark(selected.id,p);selectLandmark(selected.id);};
