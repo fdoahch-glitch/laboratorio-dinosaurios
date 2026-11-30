@@ -6,7 +6,7 @@ async def main():
   srv=subprocess.Popen([sys.executable,"-m","http.server","8770","-d",R],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
   try:
    async with async_playwright() as p:
-    b=await p.chromium.launch(executable_path=os.environ.get("CHROME","/usr/bin/google-chrome"),args=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
+    b=await p.chromium.launch(args=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
     pg=await b.new_page(viewport={"width":1200,"height":760},accept_downloads=True);errs=[]
     pg.on("pageerror",lambda e:errs.append(str(e)[:250]));pg.on("console",lambda m:m.type=="error" and errs.append(m.text[:250]))
     await pg.goto("http://localhost:8770/index.html");await pg.wait_for_function("window.__ok&&window.LAB&&LAB.dn",timeout=60000)
