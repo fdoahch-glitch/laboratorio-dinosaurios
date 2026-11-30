@@ -74,7 +74,7 @@ def _xatlas_unwrap(data, options):
 def _run_remesher(engine, data, options):
     import trimesh
     executable_env = "DINOLAB_QUADRIFLOW" if engine == "quadriFlow" else "DINOLAB_INSTANTMESHES"
-    executable = os.environ.get(executable_env) or shutil.which("QuadriFlow" if engine == "quadriFlow" else "InstantMeshes")
+    executable = os.environ.get(executable_env) or shutil.which("QuadriFlow" if engine == "quadriFlow" else "InstantMeshes2026CLI") or shutil.which("InstantMeshes")
     if not executable:
         raise RuntimeError(f"No se encontró el ejecutable. Configura {executable_env} con la ruta local.")
     faces = max(100, int(options.get("targetFaces", 12000)))
@@ -89,6 +89,8 @@ def _run_remesher(engine, data, options):
             args = [str(x).format(input=str(inp), output=str(out), faces=faces) for x in template]
         elif engine == "quadriFlow":
             args = ["-i", str(inp), "-o", str(out), "-f", str(faces)]
+        elif "instantmeshes2026cli" in Path(executable).name.lower():
+            args = ["-f", str(faces), "-i", "-o", str(out), str(inp)]
         else:
             args = [str(inp), "-o", str(out), "-f", str(faces)]
         result = subprocess.run([executable, *args], capture_output=True, text=True,
@@ -134,7 +136,7 @@ def _engine_status():
         "trimesh": {"available": False},
         "xatlas": {"available": False},
         "quadriFlow": {"available": bool(os.environ.get("DINOLAB_QUADRIFLOW") or shutil.which("QuadriFlow"))},
-        "instantMeshes": {"available": bool(os.environ.get("DINOLAB_INSTANTMESHES") or shutil.which("InstantMeshes"))},
+        "instantMeshes": {"available": bool(os.environ.get("DINOLAB_INSTANTMESHES") or shutil.which("InstantMeshes2026CLI") or shutil.which("InstantMeshes"))},
         "rigify": {"available": bool(os.environ.get("DINOLAB_BLENDER") or shutil.which("blender")), "detail": "Metarig anatómico generado desde landmarks; requiere Blender con addon Rigify."},
     }
     try:
