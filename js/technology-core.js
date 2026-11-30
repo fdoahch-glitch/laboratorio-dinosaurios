@@ -38,8 +38,24 @@ export class DinoTechnologyCore {
     this.registerBuiltins();
   }
   registerBuiltins(){
-    this.adapters.set("voxelHeatDiffusion",{run:(geometry,seeds,options)=>this.voxelHeatDiffusion(geometry,seeds,options)});
-    this.adapters.set("fabrikIK",{run:(points,target,options)=>this.solveFABRIK(points,target,options)});
+    this.adapters.set("onnxRuntimeWeb",{run:({model,feeds})=>this.runONNX(model,feeds)});
+    this.adapters.set("mobileSAM",{run:async({imageTensor,promptTensors,encoder="mobileSamEncoder",decoder="mobileSamDecoder",decodePrompts})=>{
+      const enc=await this.runONNX(encoder,imageTensor),out=await this.runONNX(decoder,{...enc,...promptTensors});
+      return typeof decodePrompts==="function"?decodePrompts(out):out;
+    }});
+    this.adapters.set("dinoV2",{run:async({feeds,model="dinoV2",outputName})=>{
+      const out=await this.runONNX(model,feeds),key=outputName||Object.keys(out)[0];return out[key];
+    }});
+    this.adapters.set("meshBVH",{run:({mesh,options})=>this.buildMeshBVH(mesh,options)});
+    this.adapters.set("trimesh",{run:({glbBase64})=>this.analyzeWithTrimesh(glbBase64)});
+    this.adapters.set("quadriFlow",{run:({glbBase64,options})=>this.remeshQuadriFlow(glbBase64,options)});
+    this.adapters.set("instantMeshes",{run:({glbBase64,options})=>this.remeshInstantMeshes(glbBase64,options)});
+    this.adapters.set("rigify",{run:({glbBase64,profile,options})=>this.rigifyDinosaur(glbBase64,profile,options)});
+    this.adapters.set("voxelHeatDiffusion",{run:({geometry,seeds,options})=>this.voxelHeatDiffusion(geometry,seeds,options)});
+    this.adapters.set("xatlas",{run:({glbBase64,options})=>this.unwrapXAtlas(glbBase64,options)});
+    this.adapters.set("gltfTransform",{run:({buffer,options})=>this.optimizeGLB(buffer,options)});
+    this.adapters.set("meshoptimizer",{run:({buffer,options})=>this.optimizeGLB(buffer,{...options,meshopt:true})});
+    this.adapters.set("fabrikIK",{run:({points,target,options})=>this.solveFABRIK(points,target,options)});
   }
   manifest(){return jsonSafe(TECHNOLOGY_MANIFEST);}
   report(){return jsonSafe(this.status);}
