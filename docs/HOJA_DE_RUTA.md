@@ -214,3 +214,42 @@ Requisito del usuario (2026-11-30): importar un dinosaurio en GLB, pulsar **GENE
 
 Historial:
 - 2026-11-30: ampliación de especificación a petición del usuario: identificador anatómico, botón de generación procedural, rigging editable, mandíbula asistida, clonador de texturas y flujo sin dependencia de GPU/IA pesada. La especificación está documentada; estas funciones aún no se declaran implementadas.
+
+
+## Implementación integrada — 2026-11-30
+
+Se incorporó una primera implementación funcional del flujo híbrido en código (no solo especificación), en los archivos `js/clone-pipeline.js`, `js/clone-ui.js` y su integración en `js/lab.js`. Se añadió `pruebas/clonador.py` como prueba de extremo a extremo. **La prueba todavía no se ha ejecutado en un navegador real desde este entorno**, por lo que no se marca como validada.
+
+### Integrado en código
+- [x] Importación de GLB y GLTF autocontenido desde archivo y cálculo SHA-256 del original.
+- [x] Separación entre objeto fuente y clon de trabajo; la fuente se mantiene disponible para volver a visualizarla.
+- [x] Clonado de jerarquía skinned mediante SkeletonUtils para evitar que el clon comparta los huesos vivos del original.
+- [x] Informe inicial de mallas, vértices, triángulos, huesos, mallas skinned, clips, materiales PBR, mapas, texturas y morph targets.
+- [x] Perfil geométrico local inicial de familia, orientación probable, proporciones y confianza.
+- [x] Descriptor de silueta en vistas frontal, lateral y superior.
+- [x] Segmentación espacial inicial por proximidad a landmarks, con conteos por región y revisión manual.
+- [x] Clonado independiente de materiales y objetos de textura para aislar la edición de la fuente.
+- [x] Conservación del rig y clips originales existentes.
+- [x] Plantilla de rig inicial para una malla estática compatible, con pesos geométricos de proximidad y advertencia de revisión.
+- [x] Editor de landmarks: seleccionar, editar XYZ, espejar, reparentar, añadir puntos, eliminar puntos personalizados y undo/redo; los landmarks de la plantilla sincronizan sus huesos.
+- [x] Ciclos procedurales auxiliares Idle/Walk/Run/Turn/Look/Jaw cuando se genera la plantilla de rig.
+- [x] Exportación GLB del clon y panel integrado en el laboratorio existente.
+- [x] API para registrar adaptadores IA opcionales, sin transmitir archivos ni activar servicios externos por defecto.
+
+### Pendiente de completar antes de declarar el sistema terminado
+- [ ] Ejecutar `pruebas/clonador.py` y `pruebas/lab.py` en Chromium/SwiftShader; corregir todos los errores.
+- [ ] Resolver dependencias externas de GLTF y admitir paquetes GLTF con recursos externos.
+- [ ] Segmentar y riggear todas las mallas relacionadas, no solo la malla estática principal.
+- [ ] Inferencia anatómica más precisa por familia (bípedo, ornitópodo, saurópodo, cuadrúpedo y tireóforo) y validación con los cinco dinosaurios.
+- [ ] Pesos por volumen/heat diffusion, editor de pesos con heatmap y simetría.
+- [ ] Reconstrucción/segmentación de mandíbula real, pesos y controles faciales verificables; no basta el landmark.
+- [ ] Controles IK/FK, límites articulares, editor de jerarquía de huesos y validación de poses extremas.
+- [ ] Generación de locomoción específica por morfología y retarget de clips; los ciclos iniciales actuales son auxiliares.
+- [ ] Adaptador IA concreto y libre, con modelo/licencia/versiones documentados, ejecución local CPU/ONNX cuando sea posible y consentimiento para cualquier servicio externo.
+- [ ] Comparador de silueta/superficie/color con métricas cuantitativas y vista superpuesta.
+- [ ] Editor de pintura PBR por capas, máscaras y proyección de imágenes.
+- [ ] Validación round-trip con Khronos glTF Validator y compatibilidad Babylon.js.
+- [ ] Pruebas Android y perfiles de memoria/rendimiento.
+
+Historial:
+- 2026-11-30: implementación inicial del flujo importador/clonador híbrido, análisis geométrico, landmarks, rig básico, clips auxiliares, exportación y prueba automatizada añadida. No se declara terminado ni probado hasta ejecutar las pruebas y completar las funciones pendientes.
