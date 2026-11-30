@@ -85,7 +85,7 @@ function proceduralClips(root,profile){
  if(!bones.length)return [];
  const skeleton={bones},clips=[],family=profile?.family||"",sauropod=/saurópodo|sauropod/i.test(family),biped=/bípedo|ornitópodo/i.test(family),armored=/tireóforo/i.test(family);
  const make=(name,targets,amp,duration)=>{const times=[0,duration*.25,duration*.5,duration*.75,duration],tracks=[];
-  for(const [id,axis,factor,offset=0] of targets){const bone=findBoneForLandmark(skeleton,{id});if(!bone)continue;const q=new THREE.Quaternion(),values=[];for(let i=0;i<times.length;i++){const phase=i/4*Math.PI*2,angle=Math.sin(phase+offset)*amp*factor;q.setFromAxisAngle(axis,angle);values.push(q.x,q.y,q.z,q.w);}tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+".quaternion",times,values));}
+  for(const [id,axis,factor,offset=0] of targets){const found=findBonesForLandmark(skeleton,{id});for(const bone of found){const q=new THREE.Quaternion(),values=[];for(let i=0;i<times.length;i++){const phase=i/4*Math.PI*2,angle=Math.sin(phase+offset)*amp*factor;q.setFromAxisAngle(axis,angle);values.push(q.x,q.y,q.z,q.w);}tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+".quaternion",times,values));}}
   if(tracks.length)clips.push(new THREE.AnimationClip(name,duration,tracks));
  };
  const X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0);
@@ -111,21 +111,21 @@ function disposeTree(root){
 function cloneMaterials(root){
  root.traverse(o=>{if(!o.isMesh||!o.material)return;const copy=m=>{const n=m.clone();for(const k of Object.keys(n)){if(n[k]?.isTexture)n[k]=n[k].clone();}return n;};o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);});
 }
-function addGeneratedRig(mesh,landmarks){
+function addGeneratedRig(mesh,landmarks,rigIndex=0){
  const g=mesh.geometry?.clone();if(!g?.attributes?.position||mesh.isSkinnedMesh)return {added:false,reason:"La malla ya está skinned o no tiene posiciones"};
  const pos=g.attributes.position,pts=landmarks.filter(p=>p.id!=="root").map(p=>({...p,p:mesh.worldToLocal(new THREE.Vector3(...p.position))}));
  if(pts.length<2)return {added:false,reason:"No hay suficientes landmarks"};
- const rootBone=new THREE.Bone();rootBone.name="CloneRoot";rootBone.position.set(0,0,0);
+ const rootBone=new THREE.Bone();rootBone.name="CloneRoot_"+rigIndex;rootBone.position.set(0,0,0);rootBone.userData.landmarkId="root";
  const bones=[rootBone],byId={root:rootBone};rootBone.userData.meshLocalPosition=new THREE.Vector3();
  const order=["pelvis","chest","neck","head","jaw","tail","tailTip","frontL","frontR","hindL","hindR"];
- for(const id of order){const lm=pts.find(p=>p.id===id);if(!lm)continue;const b=new THREE.Bone();b.name="Clone_"+id;const parent=byId[lm.parent]||rootBone;parent.add(b);b.position.copy(lm.p).sub(parent.userData.meshLocalPosition||new THREE.Vector3());b.userData.meshLocalPosition=lm.p.clone();byId[id]=b;bones.push(b);}
+ for(const id of order){const lm=pts.find(p=>p.id===id);if(!lm)continue;const b=new THREE.Bone();b.name="Clone_"+id+"_"+rigIndex;b.userData.landmarkId=id;const parent=byId[lm.parent]||rootBone;parent.add(b);b.position.copy(lm.p).sub(parent.userData.meshLocalPosition||new THREE.Vector3());b.userData.meshLocalPosition=lm.p.clone();byId[id]=b;bones.push(b);}
  const weights=new Float32Array(pos.count*4),indices=new Uint16Array(pos.count*4),v=new THREE.Vector3();
  const joints=bones.map(b=>b.userData.meshLocalPosition||new THREE.Vector3());
  for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i);const ds=joints.map((j,k)=>({k,d:v.distanceToSquared(j)})).sort((a,b)=>a.d-b.d).slice(0,4),inv=ds.map(q=>1/Math.max(q.d,1e-5)),sum=inv.reduce((a,b)=>a+b,0);ds.forEach((q,j)=>{indices[i*4+j]=q.k;weights[i*4+j]=inv[j]/sum;});}
  g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(indices,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));
- const skinned=new THREE.SkinnedMesh(g,mesh.material);skinned.name=mesh.name||"Clone_SkinnedMesh";skinned.position.copy(mesh.position);skinned.quaternion.copy(mesh.quaternion);skinned.scale.copy(mesh.scale);skinned.castShadow=mesh.castShadow;skinned.receiveShadow=mesh.receiveShadow;skinned.frustumCulled=mesh.frustumCulled;
+ const skinned=new THREE.SkinnedMesh(g,mesh.material);skinned.name=(mesh.name||"Clone_SkinnedMesh")+"_Rigged";skinned.position.copy(mesh.position);skinned.quaternion.copy(mesh.quaternion);skinned.scale.copy(mesh.scale);skinned.castShadow=mesh.castShadow;skinned.receiveShadow=mesh.receiveShadow;skinned.frustumCulled=mesh.frustumCulled;
  mesh.parent.add(skinned);mesh.parent.remove(mesh);const skeleton=new THREE.Skeleton(bones);skinned.add(rootBone);skinned.bind(skeleton);skinned.normalizeSkinWeights();
- return {added:true,bones:bones.length,method:"pesos geométricos por proximidad a articulaciones (requiere revisión)"};
+ return {added:true,bones:bones.length,rigIndex,method:"pesos geométricos por proximidad a articulaciones (requiere revisión)"};
 }
 function augmentJawRig(work,landmarks){
  const jaw=landmarks.find(x=>x.id==="jaw");if(!jaw)return {added:false,reason:"No existe landmark de mandíbula"};
@@ -165,30 +165,41 @@ function augmentJawRig(work,landmarks){
  return {added:bonesAdded>0||existing>0,bonesAdded,existingJawRigs:existing,verticesWeighted:weighted,meshesWeighted,method:"mandíbula auxiliar por proximidad aplicada a todas las mallas del esqueleto; requiere revisión/pintura"};
 }
 function createRig(work,landmarks){
- const info=collect(work),existing=info.meshes.filter(m=>m.isSkinnedMesh);
- if(existing.length)return {added:false,preserved:true,reason:"Se preservó el rig existente",bones:info.bones.length};
- const target=info.meshes.filter(m=>m.isMesh&&m.geometry?.attributes?.position).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];
- if(!target)return {added:false,reason:"No se encontró una malla compatible"};
- return {...addGeneratedRig(target,landmarks),preserved:false};
+ const info=collect(work),existing=info.meshes.filter(m=>m.isSkinnedMesh),staticMeshes=info.meshes.filter(m=>m.isMesh&&!m.isSkinnedMesh&&m.geometry?.attributes?.position);
+ const generated=[];
+ staticMeshes.forEach((mesh,index)=>{const result=addGeneratedRig(mesh,landmarks,index);if(result.added)generated.push(result);});
+ return {added:generated.length>0,preserved:existing.length>0,existingSkinnedMeshes:existing.length,generatedRigs:generated.length,generatedBones:generated.reduce((n,x)=>n+x.bones,0),rigs:generated,reason:!existing.length&&!generated.length?"No se encontró una malla compatible":null};
 }
-function findBoneForLandmark(skeleton,lm){
- const direct=skeleton.bones.find(b=>b.name==="Clone_"+lm.id);if(direct)return direct;
+function findBonesForLandmark(skeleton,lm){
+ const tagged=skeleton.bones.filter(b=>b.userData?.landmarkId===lm.id);
+ if(tagged.length)return tagged;
+ const exact=skeleton.bones.filter(b=>b.name==="Clone_"+lm.id||b.name.startsWith("Clone_"+lm.id+"_"));
+ if(exact.length)return exact;
  const patterns={pelvis:/pelvis|hip|sacrum/i,chest:/chest|thorax|spine.?0?3|upper.?spine/i,neck:/neck|cervical/i,head:/head|skull|cranium/i,jaw:/jaw|mandib/i,tailTip:/(tail|caudal).*(tip|end)|(tip|end).*(tail|caudal)/i,tail:/tail|caudal/i};
- if(["frontL","frontR","hindL","hindR"].includes(lm.id)){const left=lm.id.endsWith("L"),hind=lm.id.startsWith("hind"),side=left?/(left|_l\b|\.l\b|\bl\b)/i:/(right|_r\b|\.r\b|\br\b)/i,limb=hind?/(hind|rear|back|leg|thigh|hip)/i:/(front|fore|shoulder|arm)/i;return skeleton.bones.find(b=>side.test(b.name)&&limb.test(b.name))||null;}
- const re=patterns[lm.id];return re?skeleton.bones.find(b=>re.test(b.name)):null;
+ if(["frontL","frontR","hindL","hindR"].includes(lm.id)){const left=lm.id.endsWith("L"),hind=lm.id.startsWith("hind"),side=left?/(left|_l\\b|\\.l\\b|\\bl\\b)/i:/(right|_r\\b|\\.r\\b|\\br\\b)/i,limb=hind?/(hind|rear|back|leg|thigh|hip)/i:/(front|fore|shoulder|arm)/i;const found=skeleton.bones.find(b=>side.test(b.name)&&limb.test(b.name));return found?[found]:[];}
+ const re=patterns[lm.id],found=re?skeleton.bones.find(b=>re.test(b.name)):null;return found?[found]:[];
 }
+function findBoneForLandmark(skeleton,lm){return findBonesForLandmark(skeleton,lm)[0]||null;}
 function syncRigLandmark(work,lm){
- if(!work||!lm)return false;let mesh=null;work.traverse(o=>{if(o.isSkinnedMesh&&!mesh)mesh=o;});if(!mesh)return false;
- const bone=findBoneForLandmark(mesh.skeleton,lm);if(!bone)return false;const worldPoint=new THREE.Vector3(...lm.position);
- if(bone.name.startsWith("Clone_")){const p=mesh.worldToLocal(worldPoint.clone()),parent=bone.parent;if(parent?.userData?.meshLocalPosition)bone.position.copy(p).sub(parent.userData.meshLocalPosition);else if(parent)bone.position.copy(parent.worldToLocal(worldPoint.clone()));bone.userData.meshLocalPosition=p.clone();}
- else if(bone.parent)bone.position.copy(bone.parent.worldToLocal(worldPoint.clone()));
- work.updateMatrixWorld(true);mesh.skeleton.update();return true;
+ if(!work||!lm)return false;let changed=false;const seen=new Set();work.updateMatrixWorld(true);
+ work.traverse(mesh=>{if(!mesh.isSkinnedMesh||!mesh.skeleton||seen.has(mesh.skeleton))return;seen.add(mesh.skeleton);
+  const bones=findBonesForLandmark(mesh.skeleton,lm);for(const bone of bones){const worldPoint=new THREE.Vector3(...lm.position);
+   if(bone.userData?.meshLocalPosition){const owner=mesh;const p=owner.worldToLocal(worldPoint.clone()),parent=bone.parent;if(parent?.userData?.meshLocalPosition)bone.position.copy(p).sub(parent.userData.meshLocalPosition);else if(parent)bone.position.copy(parent.worldToLocal(worldPoint.clone()));bone.userData.meshLocalPosition=p.clone();}
+   else if(bone.parent)bone.position.copy(bone.parent.worldToLocal(worldPoint.clone()));
+   changed=true;
+  }mesh.skeleton.update();
+ });return changed;
 }
 function reparentRigLandmark(work,lm,parentId){
- if(!work||!lm)return false;let mesh=null;work.traverse(o=>{if(o.isSkinnedMesh&&!mesh)mesh=o;});if(!mesh)return false;
- const bone=mesh.skeleton.bones.find(b=>b.name==="Clone_"+lm.id);if(!bone)return false;
- const parent=findBoneForLandmark(mesh.skeleton,{id:parentId})||mesh.skeleton.bones.find(b=>b.name==="CloneRoot");if(!parent||parent===bone)return false;
- const worldPoint=new THREE.Vector3(...lm.position),abs=bone.userData.meshLocalPosition||mesh.worldToLocal(worldPoint.clone());parent.add(bone);if(parent.userData.meshLocalPosition)bone.position.copy(abs).sub(parent.userData.meshLocalPosition);else bone.position.copy(parent.worldToLocal(worldPoint.clone()));bone.userData.meshLocalPosition=abs;work.updateMatrixWorld(true);mesh.skeleton.update();return true;
+ if(!work||!lm)return false;let changed=false;const seen=new Set();work.updateMatrixWorld(true);
+ work.traverse(mesh=>{if(!mesh.isSkinnedMesh||!mesh.skeleton||seen.has(mesh.skeleton))return;seen.add(mesh.skeleton);
+  const bones=findBonesForLandmark(mesh.skeleton,lm);for(const bone of bones){if(!bone.userData?.landmarkId)continue;
+   const parent=findBoneForLandmark(mesh.skeleton,{id:parentId})||mesh.skeleton.bones.find(b=>b.name.startsWith("CloneRoot"));if(!parent||parent===bone)continue;
+   const worldPoint=new THREE.Vector3(...lm.position),abs=bone.userData.meshLocalPosition||mesh.worldToLocal(worldPoint.clone());parent.add(bone);
+   if(parent.userData?.meshLocalPosition)bone.position.copy(abs).sub(parent.userData.meshLocalPosition);else bone.position.copy(parent.worldToLocal(worldPoint.clone()));
+   bone.userData.meshLocalPosition=abs;changed=true;
+  }mesh.skeleton.update();
+ });return changed;
 }
 function addLandmarkHelpers(scene,work,landmarks){
  work.updateMatrixWorld(true);const group=new THREE.Group();group.name="CloneRigLandmarks";const geo=new THREE.SphereGeometry(1,10,8);
