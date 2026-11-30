@@ -281,6 +281,8 @@ export class HybridDinoCloner extends EventTarget{
  registerMobileSAM(options={}){this.technologyCore.registerMobileSAM(options);return this.technologyCore.status.mobileSAM;}
  registerDinoV2(options={}){this.technologyCore.registerDinoV2(options);return this.technologyCore.status.dinoV2;}
  runTechnology(name,args){return this.technologyCore.run(name,args);}
+ checkLocalEngines(){return this.technologyCore.checkLocalEngines();}
+ segmentReferenceImage(image,options={}){return this.technologyCore.run("mobileSAM",{image,...options});}
  runTechnologyPlan(steps,options={}){return this.technologyCore.runPlan(steps,options);}
  exportWorkingCopyBuffer(){if(!this.work)throw new Error("No hay clon de trabajo");return new Promise((resolve,reject)=>new GLTFExporter().parse(this.work,resolve,reject,{binary:true,animations:[...this.sourceAnimations,...this.cloneAnimations],onlyVisible:true}));}
  async runLocalEngineOnClone(engine,options={}){
