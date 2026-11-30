@@ -35,9 +35,9 @@ function morphology(root,info){
  return {family,axis,dimensions:{width:+x.toFixed(4),height:+y.toFixed(4),depth:+z.toFixed(4)},center:center.toArray().map(n=>+n.toFixed(4)),heightToLength:+(y/long).toFixed(4),widthToLength:+(wide/long).toFixed(4),skinned,boneCount:info.bones.length,confidence:{family:skinned?.58:.42,orientation:.72,regions:.35},method:"inferencia geométrica local + nombres/jerarquía del rig"};
 }
 function makeLandmarks(root,profile){
- const {box,size,center}=boundsOf(root),axis=profile.axis,half=size.clone().multiplyScalar(.5),front=axis==="Z"?-1:-1,back=-front;
+ const {box,size,center}=boundsOf(root),axis=profile.axis,half=size.clone().multiplyScalar(.5),front=-1,back=1;
  const p=(x,y,z)=>new THREE.Vector3(x,y,z);
- const at=(a,b,c)=>p(center.x+a*half.x,box.min.y+b*size.y,center.z+c*half.z);
+ const at=(lateral,b,heightForward)=>axis==="Z"?p(center.x+lateral*half.x,box.min.y+b*size.y,center.z+heightForward*half.z):p(center.x+heightForward*half.x,box.min.y+b*size.y,center.z+lateral*half.z);
  return [
   {id:"pelvis",label:"Pelvis",region:"pelvis",position:at(0,.48,back*.18),parent:"root"},
   {id:"root",label:"Raíz / centro",region:"torso",position:center.clone(),parent:null},
