@@ -96,13 +96,58 @@ export class DinoTechnologyCore {
     }
     return session.run(tensors);
   }
+  async loadMobileSAM({encoderURL="https://huggingface.co/t9749/mobilesam-onnx/resolve/main/mobile_sam_image_encoder.onnx",decoderURL="https://huggingface.co/t9749/mobilesam-onnx/resolve/main/sam_mask_decoder_single.onnx"}={}){
+    const expected={mobileSamEncoder:"580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749",mobileSamDecoder:"93915fc7c993ab9d59ab8c9ccd3bce37f7509c81ab4150a74abd4d2abbd8570d"};
+    for(const [name,url] of [["mobileSamEncoder",encoderURL],["mobileSamDecoder",decoderURL]]){
+      if(this.models.has(name))continue;
+      const response=await fetch(url);if(!response.ok)throw new Error("No se pudo descargar "+name+": HTTP "+response.status);
+      const buffer=await response.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest("SHA-256",buffer))].map(x=>x.toString(16).padStart(2,"0")).join("");
+      if(expected[name]&&hash!==expected[name])throw new Error("SHA-256 incorrecto para "+name+"; se rechazó el modelo");
+      await this.loadONNXModel(name,buffer,{executionProviders:["wasm"]});
+    }
+    this.status.mobileSAM={state:"model-loaded",models:["mobileSamEncoder","mobileSamDecoder"],runtime:"ONNX Runtime Web WASM CPU",license:"Apache-2.0",note:"Pesos verificados por SHA-256; segmentación por puntos positivos/negativos en imágenes de referencia."};
+    this.registerMobileSAM();
+    return this.status.mobileSAM;
+  }
+  async segmentImageWithMobileSAM(image,{points=[],negativePoints=[],threshold=0}={}){
+    if(!this.models.has("mobileSamEncoder")||!this.models.has("mobileSamDecoder"))throw new Error("Carga primero MobileSAM con loadMobileSAM()");
+    if(!Array.isArray(points)||!points.length)throw new Error("MobileSAM necesita al menos un punto positivo sobre el objeto");
+    let source=image;if(typeof source==="string"){const r=await fetch(source);if(!r.ok)throw new Error("No se pudo abrir la imagen: HTTP "+r.status);source=await r.blob();}
+    const bitmap=await createImageBitmap(source),origWidth=bitmap.width,origHeight=bitmap.height,scale=1024/Math.max(origWidth,origHeight);
+    const width=Math.max(1,Math.round(origWidth*scale)),height=Math.max(1,Math.round(origHeight*scale));
+    const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(bitmap,0,0,width,height);bitmap.close?.();
+    const pixels=ctx.getImageData(0,0,width,height).data,rgb=new Float32Array(width*height*3);
+    for(let src=0,dst=0;dst<width*height*4;src+=4,dst+=3){rgb[dst]=pixels[src];rgb[dst+1]=pixels[src+1];rgb[dst+2]=pixels[src+2];}
+    const encSession=this.models.get("mobileSamEncoder"),decSession=this.models.get("mobileSamDecoder");
+    const enc=await this.runONNX("mobileSamEncoder",{[encSession.inputNames[0]]:{type:"float32",data:rgb,dims:[height,width,3]}});
+    const allPoints=[...points.map(p=>({x:p.x,y:p.y,label:1})),...negativePoints.map(p=>({x:p.x,y:p.y,label:0}))];
+    const coords=new Float32Array(allPoints.length*2),labels=new Float32Array(allPoints.length);
+    allPoints.forEach((p,i)=>{coords[i*2]=p.x*scale;coords[i*2+1]=p.y*scale;labels[i]=p.label;});
+    const decoderFeeds={
+      image_embeddings:{type:"float32",data:enc[encSession.outputNames[0]].data,dims:enc[encSession.outputNames[0]].dims},
+      point_coords:{type:"float32",data:coords,dims:[1,allPoints.length,2]},
+      point_labels:{type:"float32",data:labels,dims:[1,allPoints.length]},
+      mask_input:{type:"float32",data:new Float32Array(256*256),dims:[1,1,256,256]},
+      has_mask_input:{type:"float32",data:new Float32Array([0]),dims:[1]},
+      orig_im_size:{type:"float32",data:new Float32Array([origHeight,origWidth]),dims:[2]}
+    };
+    const decoded=await this.runONNX("mobileSamDecoder",decoderFeeds),maskTensor=decoded.masks||decoded[decSession.outputNames[0]],scoreTensor=decoded.iou_predictions;
+    if(!maskTensor?.data)throw new Error("El decodificador MobileSAM no devolvió una máscara compatible");
+    const dims=maskTensor.dims,maskCount=dims.length>=4?(dims[1]||1):1,pixelsPerMask=origWidth*origHeight;
+    let best=0;if(scoreTensor?.data?.length>1)for(let i=1;i<Math.min(maskCount,scoreTensor.data.length);i++)if(scoreTensor.data[i]>scoreTensor.data[best])best=i;
+    const start=best*pixelsPerMask,logits=maskTensor.data.slice(start,start+pixelsPerMask),mask=new Uint8Array(logits.length);
+    let minX=origWidth,minY=origHeight,maxX=-1,maxY=-1;
+    for(let i=0;i<logits.length;i++)if(logits[i]>threshold){mask[i]=255;const x=i%origWidth,y=Math.floor(i/origWidth);if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}
+    return {mask,width:origWidth,height:origHeight,bbox:maxX<0?null:[minX,minY,maxX,maxY],score:scoreTensor?.data?.[best]??null,threshold,method:"MobileSAM ONNX prompt segmentation"};
+  }
   registerMobileSAM({encoder="mobileSamEncoder",decoder="mobileSamDecoder",decodePrompts}={}){
-    this.adapters.set("mobileSAM",{run:async({imageTensor,promptTensors})=>{
-      const enc=await this.runONNX(encoder,imageTensor);const merged={...enc,...promptTensors};
-      const out=await this.runONNX(decoder,merged);
+    this.adapters.set("mobileSAM",{run:async args=>{
+      if(args.image)return this.segmentImageWithMobileSAM(args.image,args);
+      const enc=await this.runONNX(encoder,args.imageTensor),out=await this.runONNX(decoder,{...enc,...args.promptTensors});
       return typeof decodePrompts==="function"?decodePrompts(out):out;
     }});
-    this.status.mobileSAM={state:"adapter-ready",models:[encoder,decoder],note:"requiere pesos ONNX MobileSAM compatibles; segmenta imágenes de referencia, no mallas 3D directamente"};
+    this.status.mobileSAM={...this.status.mobileSAM,state:this.models.has(encoder)&&this.models.has(decoder)?"model-loaded":"adapter-ready",models:[encoder,decoder],note:"Segmentación de imágenes por prompts; no opera directamente sobre mallas 3D."};
   }
   registerDinoV2({model="dinoV2",outputName=null}={}){
     this.adapters.set("dinoV2",{run:async feeds=>{
