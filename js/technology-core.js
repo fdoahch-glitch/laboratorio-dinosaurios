@@ -64,7 +64,7 @@ export class DinoTechnologyCore {
   report(){return jsonSafe(this.status);}
   async load(name){
     if(this.modules.has(name))return this.modules.get(name);
-    const urls={onnxRuntimeWeb:CDN.ort,meshBVH:CDN.bvh,meshoptimizer:CDN.meshopt,gltfTransformCore:CDN.gltfCore,gltfTransformFunctions:CDN.gltfFunctions};
+    const urls={onnxRuntimeWeb:CDN.ort,meshBVH:CDN.bvh,meshoptimizer:CDN.meshopt,gltfTransformCore:CDN.gltfCore,gltfTransformFunctions:CDN.gltfFunctions,gltfExtensions:CDN.gltfExtensions,transformersJs:CDN.transformersJs};
     const url=urls[name]; if(!url)throw new Error("No existe un módulo web cargable para "+name);
     const mod=await import(url);this.modules.set(name,mod);
     if(name==="onnxRuntimeWeb"&&mod.env?.wasm)mod.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
