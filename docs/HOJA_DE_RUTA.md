@@ -229,6 +229,7 @@ Se incorporó una primera implementación funcional del flujo híbrido en códig
 - [x] Descriptor de silueta en vistas frontal, lateral y superior.
 - [x] Segmentación espacial inicial por proximidad a landmarks, con conteos por región y revisión manual.
 - [x] Clonado independiente de materiales y objetos de textura para aislar la edición de la fuente.
+- [x] Controles PBR iniciales de color base, roughness y metallic, más pintura UV 2D sobre un mapa Base Color aislado.
 - [x] Conservación del rig y clips originales existentes.
 - [x] Plantilla de rig inicial para una malla estática compatible, con pesos geométricos de proximidad y advertencia de revisión.
 - [x] Para GLB skinned sin mandíbula detectada, se incorpora un hueso auxiliar Clone_jaw con pesos iniciales de proximidad en una región inferior/frontal; no equivale a una separación anatómica validada y requiere corrección.
@@ -249,7 +250,7 @@ Se incorporó una primera implementación funcional del flujo híbrido en códig
 - [ ] Generación de locomoción específica por morfología y retarget de clips; los ciclos iniciales actuales son auxiliares.
 - [ ] Adaptador IA concreto y libre, con modelo/licencia/versiones documentados, ejecución local CPU/ONNX cuando sea posible y consentimiento para cualquier servicio externo.
 - [ ] Comparador de silueta/superficie/color con métricas cuantitativas y vista superpuesta.
-- [ ] Editor de pintura PBR por capas, máscaras y proyección de imágenes.
+- [ ] Editor de pintura PBR por capas múltiples, máscaras por región, proyección de imágenes y undo/redo de pincel (la primera capa UV Base Color ya está integrada).
 - [ ] Validación round-trip con Khronos glTF Validator y compatibilidad Babylon.js.
 - [ ] Pruebas Android y perfiles de memoria/rendimiento.
 
