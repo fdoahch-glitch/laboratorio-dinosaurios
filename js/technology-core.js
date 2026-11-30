@@ -81,7 +81,15 @@ export class DinoTechnologyCore {
   }
   async extractDinoV2Features(image,options={pooling:"mean",normalize:true}){
     const pipe=this.aiPipelines.get("dinoV2");if(!pipe)throw new Error("Carga primero DINOv2 con loadDinoV2()");
-    return pipe(image,options);
+    const output=await pipe(image,options),dims=output?.dims||[],data=output?.data;
+    if(!data?.length)return output;
+    if(dims.length===3&&dims[0]===1){
+      const tokens=dims[1],channels=dims[2],start=tokens>1?1:0,count=tokens-start,pooled=new Float32Array(channels);
+      for(let t=start;t<tokens;t++)for(let ch=0;ch<channels;ch++)pooled[ch]+=data[t*channels+ch]/count;
+      if(options.normalize!==false){let norm=0;for(const value of pooled)norm+=value*value;norm=Math.sqrt(norm)||1;for(let i=0;i<pooled.length;i++)pooled[i]/=norm;}
+      return {data:pooled,dims:[1,channels],type:"float32",pooling:"mean-patch-tokens",normalized:options.normalize!==false};
+    }
+    return output;
   }
   async loadONNXModel(name,fileOrURL,{executionProviders=["wasm"],graphOptimizationLevel="all"}={}){
     const ort=await this.load("onnxRuntimeWeb");
