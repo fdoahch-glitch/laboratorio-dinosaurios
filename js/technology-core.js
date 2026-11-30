@@ -23,7 +23,8 @@ const CDN = Object.freeze({
   bvh:"https://esm.sh/three-mesh-bvh@0.7.8?bundle&external=three",
   meshopt:"https://esm.sh/meshoptimizer@1.3.0?bundle",
   gltfCore:"https://esm.sh/@gltf-transform/core@4.1.1?bundle",
-  gltfFunctions:"https://esm.sh/@gltf-transform/functions@4.1.1?bundle"
+  gltfFunctions:"https://esm.sh/@gltf-transform/functions@4.1.1?bundle",
+  gltfExtensions:"https://esm.sh/@gltf-transform/extensions@4.1.1?bundle"
 });
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const v3=p=>new THREE.Vector3(p.x,p.y,p.z);
@@ -90,9 +91,12 @@ export class DinoTechnologyCore {
     return mesh.geometry.boundsTree;
   }
   async optimizeGLB(buffer,{preserveNamed=true,meshopt=true}={}){
-    const core=await this.load("gltfTransformCore"),fn=await this.load("gltfTransformFunctions");
-    const io=new core.WebIO();const doc=await io.readBinary(new Uint8Array(buffer));
-    if(meshopt){const encoderModule=await this.load("meshoptimizer");await encoderModule.MeshoptEncoder.ready;if(typeof fn.meshopt!=="function")throw new Error("glTF Transform no expone la transformación meshopt");await doc.transform(fn.meshopt({encoder:encoderModule.MeshoptEncoder,level:"medium"}));this.status.meshoptimizer={state:"applied-to-export-copy",detail:"Compresión Meshopt aplicada a la copia de exportación"};}
+    const core=await this.load("gltfTransformCore"),fn=await this.load("gltfTransformFunctions"),ext=await this.load("gltfExtensions");
+    const encoderModule=meshopt?await this.load("meshoptimizer"):null;
+    const io=new core.WebIO().registerExtensions([ext.MeshoptCompression]);
+    if(encoderModule){await encoderModule.MeshoptEncoder.ready;await encoderModule.MeshoptDecoder.ready;io.registerDependencies({"meshopt.decoder":encoderModule.MeshoptDecoder,"meshopt.encoder":encoderModule.MeshoptEncoder});}
+    const doc=await io.readBinary(new Uint8Array(buffer));
+    if(meshopt){if(typeof fn.meshopt!=="function")throw new Error("glTF Transform no expone la transformación meshopt");await doc.transform(fn.meshopt({encoder:encoderModule.MeshoptEncoder,level:"medium"}));this.status.meshoptimizer={state:"applied-to-export-copy",detail:"Compresión Meshopt aplicada a la copia de exportación"};}
     if(fn.dedup)await doc.transform(fn.dedup());
     if(fn.prune)await doc.transform(fn.prune({keepAttributes:true,keepLeaves:true}));
     if(preserveNamed&&fn.keepUniqueNames)await doc.transform(fn.keepUniqueNames());
