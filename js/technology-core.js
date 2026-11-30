@@ -92,7 +92,7 @@ export class DinoTechnologyCore {
   async optimizeGLB(buffer,{preserveNamed=true,meshopt=true}={}){
     const core=await this.load("gltfTransformCore"),fn=await this.load("gltfTransformFunctions");
     const io=new core.WebIO();const doc=await io.readBinary(new Uint8Array(buffer));
-    if(meshopt){const encoderModule=await this.load("meshoptimizer");await encoderModule.MeshoptEncoder.ready;doc.setLogger?.({warn(){},info(){},debug(){},error(){}});this.status.meshoptimizer={state:"loaded",detail:"MeshoptEncoder listo; optimización no destructiva aplicada solo a copia de exportación"};}
+    if(meshopt){const encoderModule=await this.load("meshoptimizer");await encoderModule.MeshoptEncoder.ready;if(typeof fn.meshopt!=="function")throw new Error("glTF Transform no expone la transformación meshopt");await doc.transform(fn.meshopt({encoder:encoderModule.MeshoptEncoder,level:"medium"}));this.status.meshoptimizer={state:"applied-to-export-copy",detail:"Compresión Meshopt aplicada a la copia de exportación"};}
     if(fn.dedup)await doc.transform(fn.dedup());
     if(fn.prune)await doc.transform(fn.prune({keepAttributes:true,keepLeaves:true}));
     if(preserveNamed&&fn.keepUniqueNames)await doc.transform(fn.keepUniqueNames());
