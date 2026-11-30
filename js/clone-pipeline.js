@@ -80,6 +80,21 @@ function silhouetteDescriptor(root){
  }
  return out;
 }
+function fidelityReport(source,clone){
+ const src=collect(source),dst=collect(clone),sb=boundsOf(source).size,db=boundsOf(clone).size;
+ const dimensionError={x:Math.abs(sb.x-db.x)/Math.max(sb.x,1e-8),y:Math.abs(sb.y-db.y)/Math.max(sb.y,1e-8),z:Math.abs(sb.z-db.z)/Math.max(sb.z,1e-8)};
+ const normalized=n=>(n||"").replace(/_Rigged$/,"");
+ let maxDelta=0,compared=0,unmatched=[];
+ for(let i=0;i<src.meshes.length;i++){
+  const sm=src.meshes[i],dm=dst.meshes.find(m=>normalized(m.name)===normalized(sm.name))||dst.meshes[i];
+  const a=sm.geometry?.attributes?.position,b=dm?.geometry?.attributes?.position;
+  if(!a||!b||a.count!==b.count){unmatched.push(sm.name||String(i));continue;}
+  for(let j=0;j<a.array.length;j++){maxDelta=Math.max(maxDelta,Math.abs(a.array[j]-b.array[j]));compared++;}
+ }
+ const ss=silhouetteDescriptor(source),ds=silhouetteDescriptor(clone),silhouetteCoverageDelta={};
+ for(const key of ["frontal","lateral","superior"])silhouetteCoverageDelta[key]=+Math.abs(ss[key].coverage-ds[key].coverage).toFixed(6);
+ return {sourceMeshes:src.meshes.length,cloneMeshes:dst.meshes.length,sourceVertices:src.meshes.reduce((n,m)=>n+(m.geometry?.attributes.position?.count||0),0),cloneVertices:dst.meshes.reduce((n,m)=>n+(m.geometry?.attributes.position?.count||0),0),sourceMaterials:src.materials.length,cloneMaterials:dst.materials.length,dimensions:{source:sb.toArray(),clone:db.toArray(),relativeError:dimensionError},geometryPositionMaxDelta:+maxDelta.toFixed(8),comparedPositionComponents:compared,unmatchedMeshes:unmatched,silhouetteCoverageDelta,positionGeometryPreserved:unmatched.length===0&&maxDelta<1e-7};
+}
 function proceduralClips(root,profile){
  const bones=[];root.traverse(o=>{if(o.isBone)bones.push(o);});
  if(!bones.length)return [];
@@ -286,7 +301,7 @@ export class HybridDinoCloner extends EventTarget{
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"materiales",value:72,label:"Clonando materiales PBR y texturas"}}));
    this.helpers=addLandmarkHelpers(this.scene,this.work,this.landmarks);
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"validacion",value:90,label:"Validando clon y animaciones"}}));
-   const out=collect(this.work),boneLandmarkMap=Object.fromEntries(this.landmarks.map(l=>[l.id,findBoneForLandmark({bones:out.bones},l)?.name||null]));this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,jawRig,boneLandmarkMap,segmentation,silhouettes,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
+   const out=collect(this.work),boneLandmarkMap=Object.fromEntries(this.landmarks.map(l=>[l.id,findBoneForLandmark({bones:out.bones},l)?.name||null])),fidelity=fidelityReport(this.source,this.work);this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,jawRig,boneLandmarkMap,segmentation,silhouettes,fidelity,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
    this.undoStack=[];this.redoStack=[];this.scene.add(this.work);this.dispatchEvent(new CustomEvent("generated",{detail:this.cloneReport}));
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"done",value:100,label:"Clon de trabajo creado"}}));return this.cloneReport;
   }finally{this.busy=false;}
