@@ -19,6 +19,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  <progress id="cw-progress" max="100" value="0"></progress><div id="cw-status" class="cw-status">Esperando un modelo.</div>
  <div class="cw-row"><button id="cw-source" disabled>Ver original</button><button id="cw-clone" disabled>Ver clon</button><button id="cw-export" disabled>EXPORTAR CLON GLB</button></div>
  <div class="cw-title">Diagnóstico anatómico y PBR</div><pre id="cw-report">Importa un dinosaurio para obtener el análisis.</pre>
+ <div class="cw-title">Animaciones preservadas y generadas</div><div class="cw-row"><select id="cw-anim" disabled></select><button id="cw-play" disabled>Reproducir</button></div>
  <div class="cw-title">Editor de puntos del rig</div>
  <select id="cw-landmark" disabled></select>
  <div id="cw-coords"></div>
@@ -59,6 +60,8 @@ export function mountCloneWorkbench(scene,controls,canvas){
  $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
  $("cw-export").onclick=async()=>{try{if(clone.helpers)clone.helpers.visible=false;await clone.exportClone();if(clone.helpers)clone.helpers.visible=true;status("Exportación GLB iniciada.");}catch(e){if(clone.helpers)clone.helpers.visible=true;status("Error al exportar: "+e.message);}};
  $("cw-landmark").onchange=e=>selectLandmark(e.target.value);
+ $("cw-play").onclick=()=>{if(!cloneActions.length)return;cloneActions.forEach(a=>a.stop());cloneActions[Number($("cw-anim").value)]?.reset().play();};
+ $("cw-anim").onchange=()=>{if(!cloneActions.length)return;cloneActions.forEach(a=>a.stop());cloneActions[Number($("cw-anim").value)]?.reset().play();};
  $("cw-mirror").onclick=()=>{if(!selected)return;const p=[...selected.position];p[0]=-p[0];clone.setLandmark(selected.id,p);selectLandmark(selected.id);};
  $("cw-delete").onclick=()=>{if(!selected?.custom)return;const id=selected.id;clone.removeLandmark(id);renderLandmarks();};
  $("cw-add").onclick=()=>{if(!clone.work)return;const b=new THREE.Box3().setFromObject(clone.work),p=b.getCenter(new THREE.Vector3());p.y=b.min.y+b.getSize(new THREE.Vector3()).y*.5;const lm=clone.addLandmark("Punto anatómico nuevo",p.toArray());renderLandmarks();selectLandmark(lm.id);syncHistory();};
