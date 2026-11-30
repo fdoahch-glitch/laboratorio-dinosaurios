@@ -30,7 +30,7 @@ jobs:
           node --input-type=module --check < js/clone-ui.js
           node --input-type=module --check < js/lab.js
           node --input-type=module --check < js/engine.js
-          python -m py_compile tools/technology_service.py
+          python -m py_compile tools/technology_service.py tools/rigify_dinosaur.py
       - name: Test original procedural laboratory
         run: python pruebas/lab.py
       - name: Test local Trimesh and xatlas engines
