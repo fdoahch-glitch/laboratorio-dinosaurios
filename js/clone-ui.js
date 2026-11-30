@@ -63,7 +63,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  $("cw-import").onclick=async()=>{
   const file=$("cw-file").files?.[0];if(!file){status("Selecciona un archivo primero.");return;}
   try{$("cw-import").disabled=true;$("cw-generate").disabled=true;status("Leyendo y verificando el archivo…");$("cw-progress").value=3;
-   const r=await clone.importFile(file);if(clone.source){clone.source.visible=true;sourceVisible=true;}
+   const r=await clone.importFile(file);if(window.LAB?.dn?.group)window.LAB.dn.group.visible=false;if(clone.source){clone.source.visible=true;sourceVisible=true;}
    $("cw-report").textContent=reportText(r);$("cw-generate").disabled=false;$("cw-source").disabled=false;$("cw-source-download").disabled=false;status("Original preservado · SHA-256 calculado.");$("cw-progress").value=12;
    const b=new THREE.Box3().setFromObject(clone.source),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3());controls.target.copy(center);const span=Math.max(size.x,size.y,size.z)||3;controls.object.position.copy(center).add(new THREE.Vector3(span*1.7,span*.8,span*1.8));controls.update();
   }catch(e){status("Error de importación: "+e.message);}finally{$("cw-import").disabled=false;}
