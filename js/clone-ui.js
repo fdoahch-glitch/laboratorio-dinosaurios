@@ -26,7 +26,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  <label><span>Metallic</span><input id="cw-metalness" type="range" min="0" max="1" step="0.01" value="0" disabled></label>
  <label><span>Pincel</span><input id="cw-brushcolor" type="color" value="#ffffff"><input id="cw-brushsize" type="range" min="2" max="90" value="18"></label>
  <canvas id="cw-paint" width="512" height="512" style="display:block;width:100%;max-width:220px;height:220px;margin:auto;object-fit:contain;background:#fff;border:1px solid #54717c;border-radius:8px;touch-action:none"></canvas>
- <div class="muted">Pintura 2D sobre el mapa UV base color seleccionado. Se conserva el mapa original del archivo fuente.</div>
+ <div class="cw-row"><button id="cw-paint-undo" disabled>Deshacer pintura</button><button id="cw-paint-redo" disabled>Rehacer pintura</button></div><div class="muted">Pintura 2D sobre el mapa UV base color seleccionado. Se conserva el mapa original del archivo fuente.</div>
  <div class="cw-title">Animaciones preservadas y generadas</div><div class="cw-row"><select id="cw-anim" disabled></select><button id="cw-play" disabled>Reproducir</button></div>
  <div class="cw-title">Editor de puntos del rig</div>
  <select id="cw-landmark" disabled></select>
@@ -37,7 +37,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  `;
  document.body.appendChild(box);
  const $=id=>box.querySelector("#"+id),status=t=>{$("cw-status").textContent=t;};
- let sourceVisible=true,cloneMixer=null,cloneMixerRoot=null,cloneActions=[],selected=null,materialEntries=[],activeMaterial=null,paintTexture=null,painting=false;
+ let sourceVisible=true,cloneMixer=null,cloneMixerRoot=null,cloneActions=[],selected=null,materialEntries=[],activeMaterial=null,paintTexture=null,painting=false,paintHistory=[],paintRedo=[];
  function selectLandmark(id){selected=clone.landmarks.find(x=>x.id===id);if(!selected)return;$("cw-landmark").value=id;renderCoords();}
  function renderCoords(){
   const host=$("cw-coords");host.innerHTML="";if(!selected)return;
@@ -52,7 +52,7 @@ export function mountCloneWorkbench(scene,controls,canvas){
  }
  function selectMaterial(index){
   activeMaterial=materialEntries[Number(index)];if(!activeMaterial)return;const m=activeMaterial.material,canvas=$("cw-paint"),ctx=canvas.getContext("2d");
-  let tex=m.map;paintTexture=null;
+  let tex=m.map;paintTexture=null;paintHistory=[];paintRedo=[];syncPaintHistory();
   if(tex?.image){const img=tex.image;canvas.width=img.width||img.videoWidth||512;canvas.height=img.height||img.videoHeight||512;ctx.clearRect(0,0,canvas.width,canvas.height);try{ctx.drawImage(img,0,0,canvas.width,canvas.height);const isolated=tex.clone();isolated.image=canvas;isolated.needsUpdate=true;m.map=isolated;paintTexture=isolated;}catch(e){ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);status("Este mapa no admite pintura directa; se conserva sin modificar.");}}
   else{canvas.width=canvas.height=512;ctx.fillStyle="#ffffff";ctx.fillRect(0,0,512,512);paintTexture=new THREE.CanvasTexture(canvas);m.map=paintTexture;m.needsUpdate=true;}
   $("cw-basecolor").disabled=false;$("cw-basecolor").value="#"+(m.color?.getHexString?.()||"ffffff");$("cw-roughness").disabled=false;$("cw-roughness").value=m.roughness??0.8;$("cw-metalness").disabled=false;$("cw-metalness").value=m.metalness??0;
@@ -98,10 +98,14 @@ export function mountCloneWorkbench(scene,controls,canvas){
  $("cw-roughness").oninput=e=>{if(activeMaterial)activeMaterial.material.roughness=Number(e.target.value);};
  $("cw-metalness").oninput=e=>{if(activeMaterial)activeMaterial.material.metalness=Number(e.target.value);};
  const paintCanvas=$("cw-paint"),paintCtx=paintCanvas.getContext("2d");
+ function syncPaintHistory(){$("cw-paint-undo").disabled=!paintHistory.length;$("cw-paint-redo").disabled=!paintRedo.length;}
+ function restorePaint(data){if(!data)return;paintCtx.putImageData(data,0,0);if(paintTexture)paintTexture.needsUpdate=true;syncPaintHistory();}
+ $("cw-paint-undo").onclick=()=>{if(!paintHistory.length)return;paintRedo.push(paintCtx.getImageData(0,0,paintCanvas.width,paintCanvas.height));restorePaint(paintHistory.pop());};
+ $("cw-paint-redo").onclick=()=>{if(!paintRedo.length)return;paintHistory.push(paintCtx.getImageData(0,0,paintCanvas.width,paintCanvas.height));restorePaint(paintRedo.pop());};
  const paintPoint=e=>{const r=paintCanvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*paintCanvas.width,y:(e.clientY-r.top)/r.height*paintCanvas.height};};
- paintCanvas.addEventListener("pointerdown",e=>{if(!activeMaterial||!paintTexture)return;painting=true;paintCanvas.setPointerCapture(e.pointerId);const p=paintPoint(e);paintCtx.beginPath();paintCtx.moveTo(p.x,p.y);paintCtx.strokeStyle=$("cw-brushcolor").value;paintCtx.lineWidth=Number($("cw-brushsize").value)*paintCanvas.width/Math.max(1,paintCanvas.clientWidth);paintCtx.lineCap="round";paintCtx.lineJoin="round";paintCtx.lineTo(p.x+.01,p.y+.01);paintCtx.stroke();if(paintTexture)paintTexture.needsUpdate=true;});
+ paintCanvas.addEventListener("pointerdown",e=>{if(!activeMaterial||!paintTexture)return;paintHistory.push(paintCtx.getImageData(0,0,paintCanvas.width,paintCanvas.height));if(paintHistory.length>8)paintHistory.shift();paintRedo=[];syncPaintHistory();painting=true;paintCanvas.setPointerCapture(e.pointerId);const p=paintPoint(e);paintCtx.beginPath();paintCtx.moveTo(p.x,p.y);paintCtx.strokeStyle=$("cw-brushcolor").value;paintCtx.lineWidth=Number($("cw-brushsize").value)*paintCanvas.width/Math.max(1,paintCanvas.clientWidth);paintCtx.lineCap="round";paintCtx.lineJoin="round";paintCtx.lineTo(p.x+.01,p.y+.01);paintCtx.stroke();if(paintTexture)paintTexture.needsUpdate=true;});
  paintCanvas.addEventListener("pointermove",e=>{if(!painting)return;const p=paintPoint(e);paintCtx.lineTo(p.x,p.y);paintCtx.stroke();if(paintTexture)paintTexture.needsUpdate=true;});
- const endPaint=()=>{if(!painting)return;painting=false;if(paintTexture)paintTexture.needsUpdate=true;};paintCanvas.addEventListener("pointerup",endPaint);paintCanvas.addEventListener("pointercancel",endPaint);
+ const endPaint=()=>{if(!painting)return;painting=false;if(paintTexture)paintTexture.needsUpdate=true;syncPaintHistory();};paintCanvas.addEventListener("pointerup",endPaint);paintCanvas.addEventListener("pointercancel",endPaint);
  $("cw-play").onclick=()=>{if(!cloneActions.length)return;cloneActions.forEach(a=>a.stop());cloneActions[Number($("cw-anim").value)]?.reset().play();};
  $("cw-anim").onchange=()=>{if(!cloneActions.length)return;cloneActions.forEach(a=>a.stop());cloneActions[Number($("cw-anim").value)]?.reset().play();};
  $("cw-mirror").onclick=()=>{if(!selected)return;const p=[...selected.position];p[0]=-p[0];clone.setLandmark(selected.id,p);selectLandmark(selected.id);};
