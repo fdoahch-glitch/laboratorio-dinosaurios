@@ -102,6 +102,12 @@ function proceduralClips(root,profile){
 }
 
 
+function cloneGeometries(root){
+ root.traverse(o=>{if(o.isMesh&&o.geometry)o.geometry=o.geometry.clone();});
+}
+function disposeTree(root){
+ if(!root)return;root.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats){for(const k of Object.keys(m))if(m[k]?.isTexture)m[k].dispose();m.dispose();}}});
+}
 function cloneMaterials(root){
  root.traverse(o=>{if(!o.isMesh||!o.material)return;const copy=m=>{const n=m.clone();for(const k of Object.keys(n)){if(n[k]?.isTexture)n[k]=n[k].clone();}return n;};o.material=Array.isArray(o.material)?o.material.map(copy):copy(o.material);});
 }
@@ -208,7 +214,9 @@ export class HybridDinoCloner extends EventTarget{
   if(!this.source)throw new Error("Primero importa un GLB/GLTF");if(this.busy)throw new Error("Ya hay un proceso en ejecución");this.busy=true;
   try{
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"clon",value:8,label:"Creando copia de trabajo"}}));
-   this.work=cloneSkinned(this.source);cloneMaterials(this.work);this.work.name="PROCEDURAL_CLONE_"+this.source.name;
+   if(this.work){this.scene.remove(this.work);disposeTree(this.work);this.work=null;}
+   if(this.helpers?.parent){this.helpers.parent.remove(this.helpers);disposeTree(this.helpers);this.helpers=null;}
+   this.work=cloneSkinned(this.source);cloneGeometries(this.work);cloneMaterials(this.work);this.work.name="PROCEDURAL_CLONE_"+this.source.name;
    this.work.userData={...this.source.userData,cloneOf:this.sourceHash,cloneMode:"hybrid-editable"};
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"anatomia",value:28,label:"Analizando anatomía y regiones"}}));
    const info=collect(this.work);this.profile=morphology(this.work,info);this.landmarks=makeLandmarks(this.work,this.profile);
@@ -233,10 +241,10 @@ export class HybridDinoCloner extends EventTarget{
  addLandmark(label,position,parent="root"){const id="custom_"+Date.now().toString(36);const lm={id,label,region:"custom",position:[...position],parent,custom:true};this.undoStack.push({type:"add",id});this.landmarks.push(lm);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(position);m.scale.setScalar(.025);m.userData.landmarkId=id;this.helpers.add(m);}return lm;}
  undo(){const a=this.undoStack.pop();if(!a)return false;const lm=this.landmarks.find(x=>x.id===a.id);if(a.type==="landmark"&&lm){this.redoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;this.helpers?.children.find(x=>x.userData.landmarkId===a.id)?.position.fromArray(a.position);syncRigLandmark(this.work,lm);}else if(a.type==="parent"&&lm){this.redoStack.push({type:"parent",id:a.id,parent:lm.parent});lm.parent=a.parent;reparentRigLandmark(this.work,lm,a.parent||"root");}else if(a.type==="add"){this.redoStack.push({type:"restore",landmark:lm});this.landmarks=this.landmarks.filter(x=>x.id!==a.id);this.helpers?.children.filter(x=>x.userData.landmarkId===a.id).forEach(x=>this.helpers.remove(x));}else if(a.type==="remove"){this.redoStack.push({type:"remove",landmark:a.landmark});this.landmarks.push(a.landmark);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(a.landmark.position);m.scale.setScalar(.025);m.userData.landmarkId=a.landmark.id;this.helpers.add(m);}}return true;}
  redo(){const a=this.redoStack.pop();if(!a)return false;if(a.type==="landmark"){const lm=this.landmarks.find(x=>x.id===a.id);if(lm){this.undoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;this.helpers?.children.find(x=>x.userData.landmarkId===a.id)?.position.fromArray(a.position);syncRigLandmark(this.work,lm);}}else if(a.type==="parent"){const lm=this.landmarks.find(x=>x.id===a.id);if(lm){this.undoStack.push({type:"parent",id:a.id,parent:lm.parent});lm.parent=a.parent;reparentRigLandmark(this.work,lm,a.parent||"root");}}else if(a.type==="restore"&&a.landmark){this.landmarks.push(a.landmark);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(a.landmark.position);m.scale.setScalar(.025);m.userData.landmarkId=a.landmark.id;this.helpers.add(m);}}else if(a.type==="remove"){this.undoStack.push({type:"remove",landmark:a.landmark});this.landmarks=this.landmarks.filter(x=>x.id!==a.landmark.id);}return true;}
- resetToSource(){if(this.work){this.scene.remove(this.work);this.work=null;}if(this.helpers?.parent)this.helpers.parent.remove(this.helpers);this.helpers=null;this.cloneReport=null;}
+ resetToSource(){if(this.work){this.scene.remove(this.work);disposeTree(this.work);this.work=null;}if(this.helpers?.parent){this.helpers.parent.remove(this.helpers);disposeTree(this.helpers);}this.helpers=null;this.cloneReport=null;}
  exportSource(){if(!this.sourceBuffer)throw new Error("No hay archivo fuente importado");const blob=new Blob([this.sourceBuffer],{type:this.sourceFileName?.toLowerCase().endsWith(".glb")?"model/gltf-binary":"model/gltf+json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=this.sourceFileName||"original.glb";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);return this.sourceHash;}
  exportClone(){if(!this.work)throw new Error("No hay clon generado");return new Promise((resolve,reject)=>{const exporter=new GLTFExporter();exporter.parse(this.work,result=>{const blob=new Blob([result],{type:"model/gltf-binary"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="dinosaurio_clon_procedural.glb";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);resolve(this.cloneReport);},reject,{binary:true,animations:[...this.sourceAnimations,...this.cloneAnimations],onlyVisible:true});});}
- #clear(){if(this.work)this.scene.remove(this.work);if(this.helpers?.parent)this.helpers.parent.remove(this.helpers);if(this.source&&this.source.parent)this.source.parent.remove(this.source);if(this.sourceUrl)URL.revokeObjectURL(this.sourceUrl);for(const u of this.dependencyUrls||[])URL.revokeObjectURL(u);this.dependencyUrls=[];this.sourceDependencies=[];this.sourceBuffer=null;this.sourceHash=null;this.sourceFileName=null;this.sourceAnimations=[];this.cloneAnimations=[];this.source=null;this.work=null;this.helpers=null;this.report=null;this.cloneReport=null;this.undoStack=[];this.redoStack=[];}
+ #clear(){if(this.work){this.scene.remove(this.work);disposeTree(this.work);}if(this.helpers?.parent){this.helpers.parent.remove(this.helpers);disposeTree(this.helpers);}if(this.source&&this.source.parent)this.source.parent.remove(this.source);if(this.sourceUrl)URL.revokeObjectURL(this.sourceUrl);for(const u of this.dependencyUrls||[])URL.revokeObjectURL(u);this.dependencyUrls=[];this.sourceDependencies=[];this.sourceBuffer=null;this.sourceHash=null;this.sourceFileName=null;this.sourceAnimations=[];this.cloneAnimations=[];this.source=null;this.work=null;this.helpers=null;this.report=null;this.cloneReport=null;this.undoStack=[];this.redoStack=[];}
  get sourceMetadata(){return this.report;}
  get cloneMetadata(){return this.cloneReport;}
 }
