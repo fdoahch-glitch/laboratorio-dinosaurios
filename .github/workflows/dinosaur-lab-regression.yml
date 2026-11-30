@@ -1,0 +1,33 @@
+name: Dinosaur Lab Regression
+on:
+  push:
+    branches: [feature/faithful-glb-lab]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  browser-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Python test dependencies
+        run: python -m pip install --upgrade pip playwright
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: JavaScript syntax checks
+        run: |
+          node --check js/clone-pipeline.js
+          node --check js/clone-ui.js
+          node --check js/lab.js
+          node --check js/engine.js
+      - name: Test original procedural laboratory
+        run: python pruebas/lab.py
+      - name: Test hybrid GLB cloning and round-trip
+        run: python pruebas/clonador.py
