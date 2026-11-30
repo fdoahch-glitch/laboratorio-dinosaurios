@@ -114,11 +114,15 @@ export function mountCloneWorkbench(scene,controls,canvas){
  $("cw-undo").onclick=()=>{clone.undo();renderLandmarks();syncHistory();};
  $("cw-redo").onclick=()=>{clone.redo();renderLandmarks();syncHistory();};
  // Selección 3D de marcadores mediante raycast; el drag de cámara sigue funcionando fuera de los marcadores.
- const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
- canvas.addEventListener("pointerdown",e=>{
+ const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();let bvhReady=false,bvhPromise=null;
+ canvas.addEventListener("pointerdown",async e=>{
   if(!clone.helpers?.visible||!clone.work)return;
   const r=canvas.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pointer,controls.object);
-  const hit=ray.intersectObjects(clone.helpers.children,false)[0];if(hit?.object?.userData?.landmarkId)selectLandmark(hit.object.userData.landmarkId);
+  const markerHit=ray.intersectObjects(clone.helpers.children,false)[0];if(markerHit?.object?.userData?.landmarkId){selectLandmark(markerHit.object.userData.landmarkId);return;}
+  try{
+   if(!bvhReady){if(!bvhPromise)bvhPromise=(async()=>{const meshes=[];clone.work.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)meshes.push(o);});for(const mesh of meshes)await clone.buildSurfaceAcceleration(mesh);bvhReady=true;})();await bvhPromise;}
+   const hit=ray.intersectObjects(clone.work.children,true)[0];if(hit){let nearest=null,distance=Infinity;clone.landmarks.forEach(lm=>{const d=new THREE.Vector3(...lm.position).distanceToSquared(hit.point);if(d<distance){distance=d;nearest=lm;}});if(nearest)selectLandmark(nearest.id);}
+  }catch(error){console.warn("BVH opcional no disponible; se mantiene raycast estándar:",error);}
  });
  // El reloj del laboratorio invoca este método para mantener los clips del GLB importado.
  window.DINO_CLONER={clone,selectLandmark,registerAIAdapter(adapter){clone.registerAIAdapter(adapter);$("cw-ai").disabled=false;},update(dt){if(cloneMixer&&clone.work?.visible)cloneMixer.update(dt);},toggle(){box.classList.toggle("open");},get visible(){return box.classList.contains("open");}};
