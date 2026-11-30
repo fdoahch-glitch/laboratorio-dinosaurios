@@ -3,6 +3,7 @@
 import * as THREE from "../vendor/three/three.js";
 import { GLTFLoader } from "../vendor/three/loaders/GLTFLoader.js";
 import { GLTFExporter } from "../vendor/three/exporters/GLTFExporter.js";
+import { clone as cloneSkinned } from "../vendor/three/utils/SkeletonUtils.js";
 
 const loader = new GLTFLoader();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -100,7 +101,7 @@ export class HybridDinoCloner extends EventTarget{
  async importFile(file){
   if(!file||!(/\.glb$/i.test(file.name)||/\.gltf$/i.test(file.name)||file.type.includes("gltf")))throw new Error("Selecciona un archivo GLB o GLTF válido");
   this.#clear();const buffer=await file.arrayBuffer();this.sourceBuffer=buffer.slice(0);this.sourceHash=await hashBuffer(buffer);this.sourceUrl=URL.createObjectURL(new Blob([buffer],{type:file.name.toLowerCase().endsWith(".glb")?"model/gltf-binary":"model/gltf+json"}));
-  const gl=await loader.parseAsync(buffer,"");this.source=gl.scene;this.source.name="SOURCE_IMMUTABLE_"+file.name;this.sourceAnimations=gl.animations||[];this.source.userData.sourceFile=file.name;this.source.userData.sourceHash=this.sourceHash;
+  const gl=await loader.parseAsync(buffer,"");this.source=gl.scene;this.source.name="SOURCE_IMMUTABLE_"+file.name;this.sourceAnimations=gl.animations||[];this.source.userData.sourceFile=file.name;this.source.userData.sourceHash=this.sourceHash;this.scene.add(this.source);
   const info=collect(this.source);this.profile=morphology(this.source,info);this.landmarks=makeLandmarks(this.source,this.profile);
   this.report={file:file.name,bytes:file.size,sha256:this.sourceHash,meshes:info.meshes.length,vertices:info.meshes.reduce((n,m)=>n+(m.geometry?.attributes.position?.count||0),0),triangles:info.meshes.reduce((n,m)=>n+(m.geometry?.index?.count?m.geometry.index.count/3:(m.geometry?.attributes.position?.count||0)/3),0),bones:info.bones.length,skinnedMeshes:info.meshes.filter(m=>m.isSkinnedMesh).length,clips:this.sourceAnimations.map(c=>({name:c.name,duration:+c.duration.toFixed(3),tracks:c.tracks.length})),materials:materialProfile(info),textureCount:info.textures.length,morphTargets:info.meshes.reduce((n,m)=>n+(m.geometry?.morphAttributes?.position?.length||0),0),profile:this.profile};
   this.dispatchEvent(new CustomEvent("imported",{detail:this.report}));return this.report;
@@ -109,7 +110,7 @@ export class HybridDinoCloner extends EventTarget{
   if(!this.source)throw new Error("Primero importa un GLB/GLTF");if(this.busy)throw new Error("Ya hay un proceso en ejecución");this.busy=true;
   try{
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"clon",value:8,label:"Creando copia de trabajo"}}));
-   this.work=this.source.clone(true);cloneMaterials(this.work);this.work.name="PROCEDURAL_CLONE_"+this.source.name;
+   this.work=cloneSkinned(this.source);cloneMaterials(this.work);this.work.name="PROCEDURAL_CLONE_"+this.source.name;
    this.work.userData={...this.source.userData,cloneOf:this.sourceHash,cloneMode:"hybrid-editable"};
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"anatomia",value:28,label:"Analizando anatomía y regiones"}}));
    const info=collect(this.work);this.profile=morphology(this.work,info);this.landmarks=makeLandmarks(this.work,this.profile);
