@@ -299,6 +299,15 @@ export class HybridDinoCloner extends EventTarget{
   if(this.cloneReport)this.cloneReport.lastAnalysis={engine,...result};
   return result;
  }
+ async runCloneTechnologyPlan(steps,{stopOnError=true,onStep=()=>{}}={}){
+  const results=[],localEngines=new Set(["trimesh","quadriFlow","instantMeshes","rigify","xatlas"]);
+  for(let index=0;index<steps.length;index++){
+   const step=steps[index],technology=step.technology||step.name;
+   try{const value=localEngines.has(technology)?await this.runLocalEngineOnClone(technology,step.options||{}):await this.technologyCore.run(technology,step.args||{});const result={index,technology,state:"completed",value};results.push(result);onStep(result);}
+   catch(error){const result={index,technology,state:"failed",error:error.message,optional:!!step.optional};results.push(result);onStep(result);if(stopOnError&&!step.optional)break;}
+  }
+  return {completed:results.filter(x=>x.state==="completed").length,failed:results.filter(x=>x.state==="failed").length,results,complete:results.length===steps.length&&results.every(x=>x.state==="completed"||x.optional)};
+ }
  solveIK(points,target,options={}){return this.technologyCore.solveFABRIK(points,target,options);}
  transferWeightsByHeat(geometry,seeds,options={}){return this.technologyCore.voxelHeatDiffusion(geometry,seeds,options);}
  async buildSurfaceAcceleration(mesh,options={}){return this.technologyCore.buildMeshBVH(mesh,options);}
