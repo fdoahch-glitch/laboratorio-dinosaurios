@@ -40,7 +40,7 @@ def _trimesh_analyze(data):
             "name": str(name), "vertices": v, "faces": f,
             "bounds": mesh.bounds.tolist() if mesh.bounds is not None else None,
             "area": float(mesh.area), "isWatertight": bool(mesh.is_watertight),
-            "components": int(mesh.body_count),
+            "components": None,
         })
     return {"engine": "trimesh", "geometryCount": len(geometries),
             "vertices": vertices, "faces": faces, "geometries": geometries}
