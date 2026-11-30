@@ -231,6 +231,7 @@ Se incorporó una primera implementación funcional del flujo híbrido en códig
 - [x] Clonado independiente de materiales y objetos de textura para aislar la edición de la fuente.
 - [x] Conservación del rig y clips originales existentes.
 - [x] Plantilla de rig inicial para una malla estática compatible, con pesos geométricos de proximidad y advertencia de revisión.
+- [x] Para GLB skinned sin mandíbula detectada, se incorpora un hueso auxiliar Clone_jaw con pesos iniciales de proximidad en una región inferior/frontal; no equivale a una separación anatómica validada y requiere corrección.
 - [x] Editor de landmarks: seleccionar, editar XYZ, espejar, reparentar, añadir puntos, eliminar puntos personalizados y undo/redo; los landmarks de la plantilla sincronizan sus huesos.
 - [x] Ciclos procedurales auxiliares Idle/Walk/Run/Turn/Look/Jaw cuando se genera la plantilla de rig.
 - [x] Exportación GLB del clon y panel integrado en el laboratorio existente.
@@ -240,6 +241,7 @@ Se incorporó una primera implementación funcional del flujo híbrido en códig
 - [ ] Ejecutar `pruebas/clonador.py` y `pruebas/lab.py` en Chromium/SwiftShader; corregir todos los errores.
 - [ ] Resolver dependencias externas de GLTF y admitir paquetes GLTF con recursos externos.
 - [ ] Segmentar y riggear todas las mallas relacionadas, no solo la malla estática principal.
+- [ ] Validar el hueso mandibular auxiliar en cada anatomía; crear separación topológica precisa y herramientas de pintura/transferencia de pesos.
 - [ ] Inferencia anatómica más precisa por familia (bípedo, ornitópodo, saurópodo, cuadrúpedo y tireóforo) y validación con los cinco dinosaurios.
 - [ ] Pesos por volumen/heat diffusion, editor de pesos con heatmap y simetría.
 - [ ] Reconstrucción/segmentación de mandíbula real, pesos y controles faciales verificables; no basta el landmark.
