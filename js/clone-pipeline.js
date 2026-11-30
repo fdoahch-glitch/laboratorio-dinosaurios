@@ -1,0 +1,137 @@
+// Clonador híbrido de dinosaurios: conserva la fuente y crea una copia de trabajo editable.
+// Núcleo determinista local + adaptadores IA opcionales. No sube modelos ni descarga pesos.
+import * as THREE from "../vendor/three/three.js";
+import { GLTFLoader } from "../vendor/three/loaders/GLTFLoader.js";
+import { GLTFExporter } from "../vendor/three/exporters/GLTFExporter.js";
+
+const loader = new GLTFLoader();
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const vec=(x,y,z)=>new THREE.Vector3(x,y,z);
+const boundsOf=o=>{o.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(o);return {box:b,size:b.getSize(vec(0,0,0)),center:b.getCenter(vec(0,0,0))}};
+const hashBuffer=async buffer=>{if(!crypto?.subtle)return "SHA-256 no disponible";const h=await crypto.subtle.digest("SHA-256",buffer);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("");};
+const materialMaps=m=>({baseColor:!!(m.map||m.emissiveMap),normal:!!m.normalMap,roughness:!!m.roughnessMap,metallic:!!m.metalnessMap,ao:!!m.aoMap,alpha:!!m.alphaMap});
+const boneName=b=>(b.name||"").toLowerCase();
+function collect(root){
+ const meshes=[],bones=[],materials=new Map(),textures=new Set(),clips=[];
+ root.traverse(o=>{
+  if(o.isMesh){meshes.push(o);const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats)if(m){materials.set(m.uuid,m);for(const k of ["map","normalMap","roughnessMap","metalnessMap","aoMap","emissiveMap","alphaMap","bumpMap","displacementMap"])if(m[k])textures.add(m[k]);}}
+  if(o.isBone)bones.push(o);
+ });
+ return {meshes,bones,materials:[...materials.values()],textures:[...textures],clips};
+}
+function morphology(root,info){
+ const {size,center}=boundsOf(root),x=size.x||1,y=size.y||1,z=size.z||1;
+ const ratio=y/Math.max(x,z),long=Math.max(x,z),wide=Math.min(x,z);
+ const names=info.bones.map(boneName).join(" ");
+ const skinned=info.meshes.some(m=>m.isSkinnedMesh);
+ const limbHints=(names.match(/leg|thigh|knee|ankle|foot|arm|fore|hind|hip/g)||[]).length;
+ const biped= /gonko|ornith|hadro|biped/.test(names) || (limbHints>=4&&ratio>0.42&&wide/long>.35);
+ let family=ratio<.25?"sauropod/cuadrúpedo":biped?"bípedo/ornitópodo":wide/long>.58?"cuadrúpedo/tireóforo":"cuadrúpedo";
+ if(/stego|ankyl|plate|armor/.test(names))family="tireóforo";
+ if(/sauropod|titan|long.?neck/.test(names)||y/long<.32&&z/x>1.2)family="saurópodo";
+ if(/hadro|duck|ornith/.test(names))family="ornitópodo";
+ const axis= x>z?"X":"Z";
+ return {family,axis,dimensions:{width:+x.toFixed(4),height:+y.toFixed(4),depth:+z.toFixed(4)},center:center.toArray().map(n=>+n.toFixed(4)),heightToLength:+(y/long).toFixed(4),widthToLength:+(wide/long).toFixed(4),skinned,boneCount:info.bones.length,confidence:{family:skinned?.58:.42,orientation:.72,regions:.35},method:"inferencia geométrica local + nombres/jerarquía del rig"};
+}
+function makeLandmarks(root,profile){
+ const {box,size,center}=boundsOf(root),axis=profile.axis,half=size.clone().multiplyScalar(.5),front=axis==="Z"?-1:-1,back=-front;
+ const p=(x,y,z)=>new THREE.Vector3(x,y,z);
+ const at=(a,b,c)=>p(center.x+a*half.x,box.min.y+b*size.y,center.z+c*half.z);
+ return [
+  {id:"pelvis",label:"Pelvis",region:"pelvis",position:at(0,.48,back*.18),parent:"root"},
+  {id:"root",label:"Raíz / centro",region:"torso",position:center.clone(),parent:null},
+  {id:"chest",label:"Tórax",region:"torso",position:at(0,.58,front*.05),parent:"root"},
+  {id:"neck",label:"Base cuello",region:"neck",position:at(0,.64,front*.3),parent:"chest"},
+  {id:"head",label:"Cráneo",region:"head",position:at(0,.72,front*.43),parent:"neck"},
+  {id:"jaw",label:"Mandíbula (asistida)",region:"jaw",position:at(0,.65,front*.48),parent:"head",virtual:true},
+  {id:"tail",label:"Base cola",region:"tail",position:at(0,.48,back*.34),parent:"pelvis"},
+  {id:"tailTip",label:"Punta cola",region:"tail",position:at(0,.42,back*.5),parent:"tail"},
+  {id:"frontL",label:"Hombro izq.",region:"frontLimb",position:at(-.28,.55,front*.16),parent:"chest"},
+  {id:"frontR",label:"Hombro der.",region:"frontLimb",position:at(.28,.55,front*.16),parent:"chest"},
+  {id:"hindL",label:"Cadera izq.",region:"hindLimb",position:at(-.27,.48,back*.2),parent:"pelvis"},
+  {id:"hindR",label:"Cadera der.",region:"hindLimb",position:at(.27,.48,back*.2),parent:"pelvis"}
+ ].map(m=>({...m,position:m.position.toArray()}));
+}
+function materialProfile(info){
+ return info.materials.map((m,i)=>({index:i,name:m.name||"Material "+(i+1),type:m.type,color:m.color?.getHexString?.()||null,roughness:m.roughness??null,metalness:m.metalness??null,transparent:!!m.transparent,maps:materialMaps(m),mapSizes:["map","normalMap","roughnessMap","metalnessMap","aoMap"].filter(k=>m[k]?.image).map(k=>({map:k,width:m[k].image.width||0,height:m[k].image.height||0}))}));
+}
+function cloneMaterials(root){
+ root.traverse(o=>{if(!o.isMesh||!o.material)return;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();});
+}
+function addGeneratedRig(mesh,landmarks,profile){
+ const g=mesh.geometry;if(!g?.attributes?.position||mesh.isSkinnedMesh)return {added:false,reason:"La malla ya está skinned o no tiene posiciones"};
+ const pos=g.attributes.position,worldToLocal=mesh.worldToLocal.bind(mesh),pts=landmarks.filter(p=>p.id!=="root").map(p=>({ ...p, p:worldToLocal(new THREE.Vector3(...p.position)) }));
+ if(pts.length<2)return {added:false,reason:"No hay suficientes landmarks"};
+ const rootBone=new THREE.Bone();rootBone.name="CloneRoot";rootBone.position.set(0,0,0);
+ const bones=[rootBone],byId={root:rootBone};
+ const order=["pelvis","chest","neck","head","jaw","tail","tailTip","frontL","frontR","hindL","hindR"];
+ for(const id of order){const lm=pts.find(p=>p.id===id);if(!lm)continue;const b=new THREE.Bone();b.name="Clone_"+id;const parent=byId[lm.parent]||rootBone;parent.add(b);b.position.copy(lm.p).sub(parent.getWorldPosition(new THREE.Vector3()));byId[id]=b;bones.push(b);}
+ rootBone.updateMatrixWorld(true);
+ const joints=bones.map(b=>b.getWorldPosition(new THREE.Vector3()));
+ const weights=new Float32Array(pos.count*4),indices=new Uint16Array(pos.count*4);
+ const v=new THREE.Vector3();
+ for(let i=0;i<pos.count;i++){
+  v.fromBufferAttribute(pos,i);const ds=joints.map((j,k)=>({k,d:v.distanceToSquared(j)})).sort((a,b)=>a.d-b.d).slice(0,4);
+  const inv=ds.map(q=>1/Math.max(q.d,1e-5)),sum=inv.reduce((a,b)=>a+b,0);
+  ds.forEach((q,j)=>{indices[i*4+j]=q.k;weights[i*4+j]=inv[j]/sum;});
+ }
+ g.setAttribute("skinIndex",new THREE.Uint16BufferAttribute(indices,4));g.setAttribute("skinWeight",new THREE.Float32BufferAttribute(weights,4));
+ const skinned=new THREE.SkinnedMesh(g,mesh.material);skinned.name=mesh.name||"Clone_SkinnedMesh";skinned.position.copy(mesh.position);skinned.quaternion.copy(mesh.quaternion);skinned.scale.copy(mesh.scale);skinned.castShadow=mesh.castShadow;skinned.receiveShadow=mesh.receiveShadow;skinned.frustumCulled=mesh.frustumCulled;
+ mesh.parent.add(skinned);mesh.visible=false;const skeleton=new THREE.Skeleton(bones);skinned.add(rootBone);skinned.bind(skeleton);skinned.normalizeSkinWeights();
+ return {added:true,mesh:skinned,bones:bones.length,method:"pesos geométricos por proximidad a articulaciones (requiere revisión)"};
+}
+function createRig(work,landmarks,profile){
+ const info=collect(work),existing=info.meshes.filter(m=>m.isSkinnedMesh);
+ if(existing.length)return {added:false,preserved:true,reason:"Se preservó el rig existente",bones:info.bones.length};
+ const target=info.meshes.filter(m=>m.isMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];
+ if(!target)return {added:false,reason:"No se encontró una malla compatible"};
+ const result=addGeneratedRig(target,landmarks,profile);
+ return {...result,preserved:false};
+}
+function addLandmarkHelpers(work,landmarks){
+ const group=new THREE.Group();group.name="CloneRigLandmarks";
+ const geo=new THREE.SphereGeometry(1,10,8);
+ for(const lm of landmarks){const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:lm.id==="jaw"?0xffb52e:0x29b6f6,depthTest:false}));m.name="Landmark_"+lm.id;m.position.fromArray(lm.position);m.scale.setScalar(.025);m.userData.landmarkId=lm.id;group.add(m);}
+ work.add(group);return group;
+}
+export class HybridDinoCloner extends EventTarget{
+ constructor(scene){super();this.scene=scene;this.source=null;this.work=null;this.sourceBuffer=null;this.sourceHash=null;this.sourceUrl=null;this.profile=null;this.landmarks=[];this.report=null;this.helpers=null;this.aiAdapters=[];this.undoStack=[];this.redoStack=[];this.busy=false;this.sourceAnimations=[];}
+ registerAIAdapter(adapter){if(!adapter||typeof adapter.analyze!=="function")throw new Error("Adaptador IA inválido");this.aiAdapters.push(adapter);}
+ async importFile(file){
+  if(!file||!(/\.glb$/i.test(file.name)||/\.gltf$/i.test(file.name)||file.type.includes("gltf")))throw new Error("Selecciona un archivo GLB o GLTF válido");
+  this.#clear();const buffer=await file.arrayBuffer();this.sourceBuffer=buffer.slice(0);this.sourceHash=await hashBuffer(buffer);this.sourceUrl=URL.createObjectURL(new Blob([buffer],{type:file.name.toLowerCase().endsWith(".glb")?"model/gltf-binary":"model/gltf+json"}));
+  const gl=await loader.parseAsync(buffer,"");this.source=gl.scene;this.source.name="SOURCE_IMMUTABLE_"+file.name;this.sourceAnimations=gl.animations||[];this.source.userData.sourceFile=file.name;this.source.userData.sourceHash=this.sourceHash;
+  const info=collect(this.source);this.profile=morphology(this.source,info);this.landmarks=makeLandmarks(this.source,this.profile);
+  this.report={file:file.name,bytes:file.size,sha256:this.sourceHash,meshes:info.meshes.length,vertices:info.meshes.reduce((n,m)=>n+(m.geometry?.attributes.position?.count||0),0),triangles:info.meshes.reduce((n,m)=>n+(m.geometry?.index?.count?m.geometry.index.count/3:(m.geometry?.attributes.position?.count||0)/3),0),bones:info.bones.length,skinnedMeshes:info.meshes.filter(m=>m.isSkinnedMesh).length,clips:this.sourceAnimations.map(c=>({name:c.name,duration:+c.duration.toFixed(3),tracks:c.tracks.length})),materials:materialProfile(info),textureCount:info.textures.length,morphTargets:info.meshes.reduce((n,m)=>n+(m.geometry?.morphAttributes?.position?.length||0),0),profile:this.profile};
+  this.dispatchEvent(new CustomEvent("imported",{detail:this.report}));return this.report;
+ }
+ async generate({useAI=false,autoRig=true}={}){
+  if(!this.source)throw new Error("Primero importa un GLB/GLTF");if(this.busy)throw new Error("Ya hay un proceso en ejecución");this.busy=true;
+  try{
+   this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"clon",value:8,label:"Creando copia de trabajo"}}));
+   this.work=this.source.clone(true);cloneMaterials(this.work);this.work.name="PROCEDURAL_CLONE_"+this.source.name;
+   this.work.userData={...this.source.userData,cloneOf:this.sourceHash,cloneMode:"hybrid-editable"};
+   this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"anatomia",value:28,label:"Analizando anatomía y regiones"}}));
+   const info=collect(this.work);this.profile=morphology(this.work,info);this.landmarks=makeLandmarks(this.work,this.profile);
+   let ai=[];
+   if(useAI&&this.aiAdapters.length){for(const adapter of this.aiAdapters){try{ai.push(await adapter.analyze({root:this.work,profile:this.profile,landmarks:this.landmarks,report:this.report}));}catch(e){ai.push({adapter:adapter.name,error:e.message});}}}
+   this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"rig",value:52,label:"Preservando o construyendo rig"}}));
+   const rig=autoRig?createRig(this.work,this.landmarks,this.profile):{added:false,reason:"Rig automático desactivado"};
+   this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"materiales",value:72,label:"Clonando materiales PBR y texturas"}}));
+   this.helpers=addLandmarkHelpers(this.work,this.landmarks);
+   this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"validacion",value:90,label:"Validando clon y animaciones"}}));
+   const out=collect(this.work);this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),clips:this.sourceAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
+   this.undoStack=[];this.redoStack=[];this.scene.add(this.work);this.dispatchEvent(new CustomEvent("generated",{detail:this.cloneReport}));
+   this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"done",value:100,label:"Clon de trabajo creado"}}));return this.cloneReport;
+  }finally{this.busy=false;}
+ }
+ setLandmark(id,position){const lm=this.landmarks.find(x=>x.id===id);if(!lm)throw new Error("Landmark inexistente");this.undoStack.push({type:"landmark",id,position:[...lm.position]});this.redoStack=[];lm.position=[...position];if(this.helpers){const h=this.helpers.children.find(x=>x.userData.landmarkId===id);if(h)h.position.fromArray(position);}this.dispatchEvent(new CustomEvent("landmark",{detail:lm}));}
+ addLandmark(label,position,parent="root"){const id="custom_"+Date.now().toString(36);const lm={id,label,region:"custom",position:[...position],parent,custom:true};this.undoStack.push({type:"add",id});this.landmarks.push(lm);if(this.helpers){const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:0xff8c42,depthTest:false}));m.position.fromArray(position);m.scale.setScalar(.025);m.userData.landmarkId=id;this.helpers.add(m);}return lm;}
+ undo(){const a=this.undoStack.pop();if(!a)return false;const lm=this.landmarks.find(x=>x.id===a.id);if(a.type==="landmark"&&lm){this.redoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;}else if(a.type==="add"){this.redoStack.push({type:"restore",landmark:lm});this.landmarks=this.landmarks.filter(x=>x.id!==a.id);this.helpers?.children.filter(x=>x.userData.landmarkId===a.id).forEach(x=>this.helpers.remove(x));}return true;}
+ redo(){const a=this.redoStack.pop();if(!a)return false;if(a.type==="landmark"){const lm=this.landmarks.find(x=>x.id===a.id);if(lm){this.undoStack.push({type:"landmark",id:a.id,position:[...lm.position]});lm.position=a.position;}}else if(a.type==="restore"&&a.landmark)this.landmarks.push(a.landmark);return true;}
+ resetToSource(){if(this.work){this.scene.remove(this.work);this.work=null;}this.helpers=null;this.cloneReport=null;}
+ exportClone(){if(!this.work)throw new Error("No hay clon generado");return new Promise((resolve,reject)=>{const exporter=new GLTFExporter();exporter.parse(this.work,result=>{const blob=new Blob([result],{type:"model/gltf-binary"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="dinosaurio_clon_procedural.glb";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);resolve(this.cloneReport);},reject,{binary:true,animations:this.sourceAnimations,onlyVisible:true});});}
+ #clear(){if(this.work)this.scene.remove(this.work);if(this.source&&this.source.parent)this.source.parent.remove(this.source);if(this.sourceUrl)URL.revokeObjectURL(this.sourceUrl);this.source=null;this.work=null;this.helpers=null;this.report=null;this.cloneReport=null;this.undoStack=[];this.redoStack=[];}
+ get sourceMetadata(){return this.report;}
+ get cloneMetadata(){return this.cloneReport;}
+}
