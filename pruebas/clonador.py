@@ -16,7 +16,7 @@ async def main():
             browser=await p.chromium.launch(args=["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
             page=await browser.new_page(viewport={"width":1365,"height":900},accept_downloads=True);page.set_default_timeout(120000)
             errors=[]
-            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.on("pageerror",lambda e:errors.append(str(e)));page.on("console",lambda m:errors.append(m.text) if m.type=="error" else None)
             await page.goto("http://127.0.0.1:8771/index.html")
             await page.wait_for_function("window.__ok&&window.DINO_CLONER",timeout=60000)
             await page.get_by_role("button",name="🧬 Clonador GLB").click()
@@ -84,6 +84,8 @@ async def main():
             await page.locator("#cw-add").click()
             added_bones=await page.evaluate(count_bones)
             assert added_bones>base_bones,(base_bones,added_bones)
+            weighted_custom=await page.evaluate("(()=>{const lm=DINO_CLONER.clone.landmarks.find(x=>x.custom);let n=0;DINO_CLONER.clone.work.traverse(m=>{if(!m.isSkinnedMesh)return;const bi=m.skeleton.bones.findIndex(b=>b.userData.landmarkId===lm.id);const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight;if(bi<0||!si||!sw)return;for(let i=0;i<si.count;i++)for(let j=0;j<4;j++)if(si.array[i*4+j]===bi&&sw.array[i*4+j]>0)n++;});return n})()")
+            assert weighted_custom>0,weighted_custom
             await page.locator("#cw-undo").click()
             assert await page.evaluate(count_bones)==base_bones
             await page.locator("#cw-redo").click()
