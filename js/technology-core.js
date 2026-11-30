@@ -14,7 +14,8 @@ export const TECHNOLOGY_MANIFEST = Object.freeze({
   xatlas:{id:"xatlas",kind:"uv",license:"MIT",mode:"local-engine-or-wasm",requires:"xatlas WASM o servicio local"},
   gltfTransform:{id:"gltfTransform",kind:"gltf",license:"MIT",mode:"browser",requires:"glTF Transform WebIO"},
   fabrikIK:{id:"fabrikIK",kind:"animation",license:"MIT",mode:"browser-cpu",requires:"cadena de huesos"},
-  dinoV2:{id:"dinoV2",kind:"ai-model",license:"Apache-2.0",mode:"onnx-adapter",requires:"DINOv2 exportado a ONNX"},\n  meshoptimizer:{id:"meshoptimizer",kind:"optimization",license:"MIT",mode:"browser-wasm",requires:"MeshoptEncoder/Decoder WASM"}
+  dinoV2:{id:"dinoV2",kind:"ai-model",license:"Apache-2.0",mode:"onnx-adapter",requires:"DINOv2 exportado a ONNX"},
+  meshoptimizer:{id:"meshoptimizer",kind:"optimization",license:"MIT",mode:"browser-wasm",requires:"MeshoptEncoder/Decoder WASM"}
 });
 
 const CDN = Object.freeze({
@@ -45,7 +46,8 @@ export class DinoTechnologyCore {
     if(this.modules.has(name))return this.modules.get(name);
     const urls={onnxRuntimeWeb:CDN.ort,meshBVH:CDN.bvh,meshoptimizer:CDN.meshopt,gltfTransformCore:CDN.gltfCore,gltfTransformFunctions:CDN.gltfFunctions};
     const url=urls[name]; if(!url)throw new Error("No existe un módulo web cargable para "+name);
-    const mod=await import(url);this.modules.set(name,mod);\n    if(name==="onnxRuntimeWeb"&&mod.env?.wasm)mod.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
+    const mod=await import(url);this.modules.set(name,mod);
+    if(name==="onnxRuntimeWeb"&&mod.env?.wasm)mod.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
     this.status[name==="onnxRuntimeWeb"?"onnxRuntimeWeb":name]={state:"loaded",url};
     return mod;
   }
