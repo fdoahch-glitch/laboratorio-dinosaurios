@@ -157,12 +157,27 @@ function createRig(work,landmarks,profile){
  return {...result,preserved:false};
 }
 
+
+function findBoneForLandmark(skeleton,lm){
+ const direct=skeleton.bones.find(b=>b.name==="Clone_"+lm.id);if(direct)return direct;
+ const patterns={
+  pelvis:/pelvis|hip|sacrum/i,chest:/chest|thorax|spine.?0?3|upper.?spine/i,
+  neck:/neck|cervical/i,head:/head|skull|cranium/i,jaw:/jaw|mandib/i,
+  tailTip:/(tail|caudal).*(tip|end)|(tip|end).*(tail|caudal)/i,tail:/tail|caudal/i
+ };
+ if(["frontL","frontR","hindL","hindR"].includes(lm.id)){
+  const left=lm.id.endsWith("L"),hind=lm.id.startsWith("hind");
+  const side=left?/(left|_l\b|\.l\b|\bl\b)/i:/(right|_r\b|\.r\b|\br\b)/i;
+  const limb=hind?/(hind|rear|back|leg|thigh|hip)/i:/(front|fore|shoulder|arm)/i;
+  return skeleton.bones.find(b=>side.test(b.name)&&limb.test(b.name))||null;
+ }
+ const re=patterns[lm.id];return re?skeleton.bones.find(b=>re.test(b.name)):null;
+}
+
 function syncRigLandmark(work,lm){
  if(!work||!lm)return false;let mesh=null;work.traverse(o=>{if(o.isSkinnedMesh&&!mesh)mesh=o;});if(!mesh)return false;
- const boneName="Clone_"+lm.id;const bone=mesh.skeleton.bones.find(b=>b.name===boneName);if(!bone)return false;
- const p=mesh.worldToLocal(new THREE.Vector3(...lm.position)),parent=bone.parent;
- const parentAbs=parent?.userData?.meshLocalPosition||new THREE.Vector3();
- bone.position.copy(p).sub(parentAbs);bone.userData.meshLocalPosition=p.clone();
+ const bone=findBoneForLandmark(mesh.skeleton,lm);if(!bone)return false;
+ const worldPoint=new THREE.Vector3(...lm.position);if(bone.name.startsWith("Clone_")){const p=mesh.worldToLocal(worldPoint.clone()),parent=bone.parent,parentAbs=parent?.userData?.meshLocalPosition||new THREE.Vector3();bone.position.copy(p).sub(parentAbs);bone.userData.meshLocalPosition=p.clone();}else if(bone.parent){bone.position.copy(bone.parent.worldToLocal(worldPoint.clone()));}
  work.updateMatrixWorld(true);mesh.skeleton.update();return true;
 }
 function reparentRigLandmark(work,lm,parentId){
@@ -208,7 +223,7 @@ export class HybridDinoCloner extends EventTarget{
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"materiales",value:72,label:"Clonando materiales PBR y texturas"}}));
    this.helpers=addLandmarkHelpers(this.work,this.landmarks);
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"validacion",value:90,label:"Validando clon y animaciones"}}));
-   const out=collect(this.work);this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,jawRig,segmentation,silhouettes,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
+   const out=collect(this.work),boneLandmarkMap=Object.fromEntries(this.landmarks.map(l=>[l.id,findBoneForLandmark({bones:out.bones},l)?.name||null]));this.cloneReport={sourceHash:this.sourceHash,profile:this.profile,rig,jawRig,boneLandmarkMap,segmentation,silhouettes,ai,meshes:out.meshes.length,bones:out.bones.length,materials:materialProfile(out),preservedClips:this.sourceAnimations.map(c=>c.name),generatedClips:this.cloneAnimations.map(c=>c.name),warnings:rig.reason?[rig.reason]:[]};
    this.undoStack=[];this.redoStack=[];this.scene.add(this.work);this.dispatchEvent(new CustomEvent("generated",{detail:this.cloneReport}));
    this.dispatchEvent(new CustomEvent("progress",{detail:{stage:"done",value:100,label:"Clon de trabajo creado"}}));return this.cloneReport;
   }finally{this.busy=false;}
