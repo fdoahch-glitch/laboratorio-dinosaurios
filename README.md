@@ -25,7 +25,7 @@ La hoja de ruta técnica viva está en [`docs/HOJA_DE_RUTA.md`](docs/HOJA_DE_RUT
 
 En el laboratorio aparece el botón **🧬 Clonador GLB**. Permite importar un GLB/GLTF, calcular SHA-256 del archivo fuente, inspeccionar mallas/triángulos/vértices, materiales PBR, mapas, texturas, esqueleto, pesos, clips y morph targets, y crear una copia de trabajo separada con **GENERAR PROCEDURAL**.
 
-- El archivo original se mantiene como objeto fuente separado y no se usa como destino de edición.
+- El archivo original se mantiene como objeto fuente separado y no se usa como destino de edición; se conserva su buffer binario y se puede descargar idéntico al importado.
 - La copia clona jerarquía, mallas, esqueleto skinned y materiales; las texturas se clonan para evitar compartir estado mutable.
 - El perfil anatómico local estima familia, ejes, proporciones y confianza. Se generan descriptores de silueta y una segmentación espacial inicial por landmarks.
 - Si el GLB ya tiene skinning, se conserva. Si falta mandíbula, se añade un hueso auxiliar y pesos iniciales por proximidad en torno al landmark inferior/frontal; requieren revisión. Si no existe rig, el núcleo crea una plantilla inicial y pesos geométricos en la malla compatible de mayor densidad.
