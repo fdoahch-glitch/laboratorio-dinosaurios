@@ -35,5 +35,7 @@ jobs:
         run: python pruebas/lab.py
       - name: Test local Trimesh and xatlas engines
         run: python pruebas/technology_service.py
+      - name: Test MobileSAM and DINOv2 ONNX inference
+        run: python pruebas/ai_models.py
       - name: Test hybrid GLB cloning and round-trip
         run: python pruebas/clonador.py
