@@ -177,15 +177,15 @@ function findBoneForLandmark(skeleton,lm){
 function syncRigLandmark(work,lm){
  if(!work||!lm)return false;let mesh=null;work.traverse(o=>{if(o.isSkinnedMesh&&!mesh)mesh=o;});if(!mesh)return false;
  const bone=findBoneForLandmark(mesh.skeleton,lm);if(!bone)return false;
- const worldPoint=new THREE.Vector3(...lm.position);if(bone.name.startsWith("Clone_")){const p=mesh.worldToLocal(worldPoint.clone()),parent=bone.parent,parentAbs=parent?.userData?.meshLocalPosition||new THREE.Vector3();bone.position.copy(p).sub(parentAbs);bone.userData.meshLocalPosition=p.clone();}else if(bone.parent){bone.position.copy(bone.parent.worldToLocal(worldPoint.clone()));}
+ const worldPoint=new THREE.Vector3(...lm.position);if(bone.name.startsWith("Clone_")){const p=mesh.worldToLocal(worldPoint.clone()),parent=bone.parent;if(parent?.userData?.meshLocalPosition){bone.position.copy(p).sub(parent.userData.meshLocalPosition);}else if(parent){bone.position.copy(parent.worldToLocal(worldPoint.clone()));}bone.userData.meshLocalPosition=p.clone();}else if(bone.parent){bone.position.copy(bone.parent.worldToLocal(worldPoint.clone()));}
  work.updateMatrixWorld(true);mesh.skeleton.update();return true;
 }
 function reparentRigLandmark(work,lm,parentId){
  if(!work||!lm)return false;let mesh=null;work.traverse(o=>{if(o.isSkinnedMesh&&!mesh)mesh=o;});if(!mesh)return false;
  const bone=mesh.skeleton.bones.find(b=>b.name==="Clone_"+lm.id);if(!bone)return false;
- const parent=mesh.skeleton.bones.find(b=>b.name==="Clone_"+parentId)||mesh.skeleton.bones.find(b=>b.name==="CloneRoot");
+ const parent=findBoneForLandmark(mesh.skeleton,{id:parentId})||mesh.skeleton.bones.find(b=>b.name==="CloneRoot");
  if(!parent||parent===bone)return false;
- const abs=bone.userData.meshLocalPosition||mesh.worldToLocal(new THREE.Vector3(...lm.position));parent.add(bone);bone.position.copy(abs).sub(parent.userData.meshLocalPosition||new THREE.Vector3());work.updateMatrixWorld(true);mesh.skeleton.update();return true;
+ const worldPoint=new THREE.Vector3(...lm.position),abs=bone.userData.meshLocalPosition||mesh.worldToLocal(worldPoint.clone());parent.add(bone);if(parent.userData.meshLocalPosition)bone.position.copy(abs).sub(parent.userData.meshLocalPosition);else bone.position.copy(parent.worldToLocal(worldPoint.clone()));bone.userData.meshLocalPosition=abs;work.updateMatrixWorld(true);mesh.skeleton.update();return true;
 }
 
 function addLandmarkHelpers(work,landmarks){
