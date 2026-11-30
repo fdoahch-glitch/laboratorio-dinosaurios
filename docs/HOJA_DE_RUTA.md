@@ -131,3 +131,86 @@ Observaciones técnicas:
 ---
 Historial:
 - 2026-11-30: auditoría inicial del repositorio y de tres GLB adjuntos; creación de rama de trabajo y esta hoja de ruta. No se declara completada todavía ninguna integración de modelos binarios ni corrección funcional.
+
+## Especificación funcional ampliada — Identificador y clonador procedural universal
+
+Requisito del usuario (2026-11-30): importar un dinosaurio en GLB, pulsar **GENERAR PROCEDURAL** y obtener un clon derivado editable, con análisis de anatomía, rig automático, animaciones, editor de puntos/huesos y clonación de materiales/texturas. Debe funcionar integrado en el laboratorio. El flujo básico no dependerá de la GPU del usuario ni de servicios externos.
+
+### Flujo de usuario obligatorio
+
+1. Importar GLB/GLTF y mostrar el original sin conversión destructiva.
+2. Ejecutar **GENERAR PROCEDURAL**.
+3. Crear informe de reconocimiento: morfología probable, orientación, escala, mallas, materiales, UV, texturas, huesos, pesos, clips, morphs y confianza por región.
+4. Analizar silueta y geometría en múltiples vistas y construir un descriptor de forma.
+5. Segmentar regiones anatómicas y mostrar las detecciones para corregirlas manualmente.
+6. Generar o reparar el rig según la anatomía identificada.
+7. Generar animaciones compatibles y preservar/retargetear clips existentes.
+8. Abrir el editor: marcadores de articulaciones, huesos, pesos, mandíbula, boca, ojos y puntos de control.
+9. Clonar/aprovechar materiales y mapas originales; habilitar pintura y edición por capas.
+10. Comparar original y resultado, validar deformaciones y exportar GLB.
+
+### Módulos que deben programarse
+
+- **Identificador anatómico:** clasificación morfológica (bípedo, cuadrúpedo, saurópodo, ornitópodo, tireóforo y variantes), orientación, centro, ejes, proporciones, bounding boxes y landmarks.
+- **Analizador de malla/silueta:** vistas ortográficas frontal/lateral/superior/trasera; silueta binaria, contorno, secciones y distancias de superficie. Mantener topología original en modo fiel.
+- **Segmentador asistido:** cráneo, hocico, mandíbula superior/inferior, cuello, tronco, pelvis, cola, extremidades, dedos, garras, ojos, dientes, placas, cuernos y osteodermos. Cada región tendrá confianza y corrección manual.
+- **Generador de rig por plantillas anatómicas:** esqueletos adaptativos para bípedos, cuadrúpedos, saurópodos, ornitópodos y tireóforos; articulaciones editables; simetría; jerarquía; límites de rotación; controles IK/FK.
+- **Editor de puntos de rig:** colocar, mover, añadir, duplicar, espejar, reparentar y eliminar huesos; ajuste en vistas frontal/lateral/3D; validar jerarquía y pesos.
+- **Rig facial/mandíbula:** detectar cabeza y hocico; permitir corte guiado de mandíbula; crear hueso Jaw y pesos; controles abrir/cerrar/morder; morph targets cuando la topología lo permita. Reversible y sin alterar la fuente.
+- **Transferencia de pesos:** reutilizar pesos existentes; si no existen, inferencia geométrica con distancias/volúmenes, suavizado, heatmap y pintura manual.
+- **Clonador de texturas/materiales:** conservar Base Color, Normal, Roughness, Metallic, AO, UV y sampler; extraer paleta automáticamente; bake/proyección solo cuando sea necesario; capas, máscaras, pinceles y muestreador de color.
+- **Animador procedural:** Idle, Walk, Run, Turn, Look, Bite y Jaw Open/Close según morfología; retargetear clips compatibles. No aplicar un ciclo humano genérico.
+- **Comparador de fidelidad:** overlay y diferencias de silueta, medidas, superficie, color, textura y pose.
+- **Exportador:** GLB con malla, materiales PBR, UV, skeleton, inverse bind matrices, JOINTS/WEIGHTS, clips y morph targets; validar y reimportar en el visor.
+
+### Arquitectura: dos capas y dos resultados
+
+- **Capa A — Original inmutable:** conservar GLB con hash, metadatos y respaldo. Debe poder reexportarse sin cambios.
+- **Capa B — Clon de trabajo:** copia editable derivada, con rig y herramientas añadidas. Toda modificación tendrá historial/undo y podrá descartarse.
+- **Resultado fiel:** reutilizar geometría y materiales originales y añadir rig/controles sin reconstruir innecesariamente la malla.
+- **Resultado procedural:** cuando se requiera nueva topología/geometría, derivarla de la fuente y comparar desviaciones. Nunca etiquetar una aproximación como clon perfecto.
+
+### Diseño para hardware modesto
+
+- El flujo determinista (inspección, silueta, landmarks, rig por plantillas, pesos geométricos, texturas y exportación) debe correr localmente en navegador/CPU/WebGL2, con procesamiento por lotes y cancelación.
+- IA externa o modelos pesados serán adaptadores opcionales, no requisitos. Mostrar proveedor, coste, licencia y privacidad.
+- Priorizar inferencia ligera, modelos cuantizados/ONNX/WebGPU cuando haya soporte y fallback CPU. No exigir NVIDIA/CUDA.
+- No enviar GLB a servicios externos sin consentimiento explícito ni descargar pesos de varios GB automáticamente.
+
+### Investigación externa inicial (evaluar; no copiar código sin revisar licencia)
+
+- AnimStudio: https://github.com/Sheggyb/AnimStudio — editor web GLB, rig/animación/exportación; AGPL-3.0, revisar obligaciones.
+- Octorig Studio: https://github.com/Octonove/octorig-studio — rigging revisable, inferencia UniRig y controles faciales; verificar dependencias/licencias.
+- AutoRig Workbench: https://github.com/sambena/autorig-workbench — Blender headless y auditoría de rig; proyecto alfa, no asumir calidad de producción.
+- three-mesh-bvh: https://github.com/gkjohnson/three-mesh-bvh — selección/raycast acelerado para editor de superficie.
+- glTF Transform: https://github.com/donmccurdy/glTF-Transform — transformaciones glTF; operar sobre copias.
+- Rig a Model: https://github.com/nirholas/three.ws — orientado a humano; no adoptar directamente para dinosaurios sin adaptar plantillas.
+- TRELLIS.2 / TripoSR: generación auxiliar desde imágenes; no son núcleo de clonación GLB ni garantizan fidelidad. No serán dependencias del flujo principal.
+
+### Criterios de aceptación
+
+- [ ] Importar GLB no modifica ni reemplaza la fuente; hash original verificable.
+- [ ] **GENERAR PROCEDURAL** crea clon de trabajo e informe anatómico reproducible.
+- [ ] Regiones detectadas corregibles manualmente.
+- [ ] El usuario puede añadir/mover huesos y crear mandíbula si el detector falla.
+- [ ] Rig y pesos inspeccionables/pintables y probados en poses extremas.
+- [ ] Texturas y mapas PBR conservados; muestreo de colores y edición por capas.
+- [ ] Clips generados/previsualizados según morfología; conservar clips originales.
+- [ ] GLB exportado reimportable con geometría, materiales, jerarquía, pesos y animaciones.
+- [ ] Comparación visual de silueta/materiales e informe de desviaciones.
+- [ ] Flujo básico sin IA externa ni GPU NVIDIA.
+
+### Nuevas tareas de hoja de ruta
+
+- [ ] Definir contratos de datos para SourceAsset, AnatomyProfile, LandmarkSet, RigDefinition, SkinningData, MaterialProfile, TextureSet, AnimationSet y CloneReport.
+- [ ] Implementar botón y pipeline asíncrono **GENERAR PROCEDURAL**, con etapas, progreso, cancelación y reanudación.
+- [ ] Crear vistas ortográficas y captura de siluetas.
+- [ ] Crear editor visual de landmarks y articulaciones.
+- [ ] Implementar rigging procedural por familias anatómicas no humanas.
+- [ ] Implementar editor de pesos y rig facial/mandíbula.
+- [ ] Implementar clonador PBR y editor de texturas por capas.
+- [ ] Implementar generación/retarget de animaciones para bípedos, cuadrúpedos y saurópodos.
+- [ ] Implementar comparador de fidelidad y validación de exportación.
+
+Historial:
+- 2026-11-30: ampliación de especificación a petición del usuario: identificador anatómico, botón de generación procedural, rigging editable, mandíbula asistida, clonador de texturas y flujo sin dependencia de GPU/IA pesada. La especificación está documentada; estas funciones aún no se declaran implementadas.
