@@ -104,13 +104,38 @@ def _run_remesher(engine, data, options):
                 "stdout": result.stdout[-1000:]}
 
 
+
+def _run_rigify(data, payload, options):
+    blender = os.environ.get("DINOLAB_BLENDER") or shutil.which("blender")
+    script = ROOT / "tools" / "rigify_dinosaur.py"
+    if not blender:
+        raise RuntimeError("Blender no está instalado. Configura DINOLAB_BLENDER con blender.exe.")
+    if not script.is_file():
+        raise RuntimeError("No se encontró el generador Rigify de dinosaurios.")
+    landmarks = payload.get("landmarks") or []
+    if len(landmarks) < 4:
+        raise RuntimeError("Rigify requiere landmarks anatómicos del clon.")
+    with tempfile.TemporaryDirectory(prefix="dinolab-rigify-") as tmp:
+        inp, out = Path(tmp) / "input.glb", Path(tmp) / "rigified.glb"
+        inp.write_bytes(data)
+        command = [blender, "--background", "--python", str(script), "--",
+                   "--input", str(inp), "--output", str(out),
+                   "--landmarks", json.dumps(landmarks, separators=(",", ":"))]
+        result = subprocess.run(command, capture_output=True, text=True,
+                                timeout=int(options.get("timeout", 900)), check=False)
+        if result.returncode != 0 or not out.exists():
+            raise RuntimeError((result.stderr or result.stdout or "Rigify no generó el GLB")[-5000:])
+        output = out.read_bytes()
+        return {"engine": "rigify", "glbBase64": _encode(output),
+                "stdout": result.stdout[-2000:]}
+
 def _engine_status():
     status = {
         "trimesh": {"available": False},
         "xatlas": {"available": False},
         "quadriFlow": {"available": bool(os.environ.get("DINOLAB_QUADRIFLOW") or shutil.which("QuadriFlow"))},
         "instantMeshes": {"available": bool(os.environ.get("DINOLAB_INSTANTMESHES") or shutil.which("InstantMeshes"))},
-        "rigify": {"available": False, "detail": "Integración Blender/Rigify requiere plantilla metarig dinosaurio; no se simula como disponible."},
+        "rigify": {"available": bool(os.environ.get("DINOLAB_BLENDER") or shutil.which("blender")), "detail": "Metarig anatómico generado desde landmarks; requiere Blender con addon Rigify."},
     }
     try:
         import trimesh
@@ -170,7 +195,7 @@ class Handler(BaseHTTPRequestHandler):
             elif engine in ("quadriFlow", "instantMeshes") and operation == "remesh":
                 result = _run_remesher(engine, data, options)
             elif engine == "rigify" and operation == "rig":
-                raise RuntimeError("Rigify no se ejecuta hasta incorporar y probar un metarig específico para dinosaurios; no se aplicará un rig humano incorrecto.")
+                result = _run_rigify(data, payload, options)
             else:
                 return self._send(404, {"error": f"Operación no soportada: {engine}/{operation}"})
             self._send(200, result)
