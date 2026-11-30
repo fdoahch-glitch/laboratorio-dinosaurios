@@ -15,7 +15,7 @@ const boneName=b=>(b.name||"").toLowerCase();
 function collect(root){
  const meshes=[],bones=[],materials=new Map(),textures=new Set(),clips=[];
  root.traverse(o=>{
-  if(o.isMesh){meshes.push(o);const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats)if(m){materials.set(m.uuid,m);for(const k of ["map","normalMap","roughnessMap","metalnessMap","aoMap","emissiveMap","alphaMap","bumpMap","displacementMap"])if(m[k])textures.add(m[k]);}}
+  if(o.isMesh&&!o.userData.landmarkId){meshes.push(o);const mats=Array.isArray(o.material)?o.material:[o.material];for(const m of mats)if(m){materials.set(m.uuid,m);for(const k of ["map","normalMap","roughnessMap","metalnessMap","aoMap","emissiveMap","alphaMap","bumpMap","displacementMap"])if(m[k])textures.add(m[k]);}}
   if(o.isBone)bones.push(o);
  });
  return {meshes,bones,materials:[...materials.values()],textures:[...textures],clips};
