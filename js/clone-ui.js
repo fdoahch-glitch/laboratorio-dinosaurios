@@ -1,0 +1,74 @@
+// Interfaz integrada del identificador/clonador. Conserva el editor procedural previo.
+import * as THREE from "../vendor/three/three.js";
+import { HybridDinoCloner } from "./clone-pipeline.js";
+
+export function mountCloneWorkbench(scene,controls,canvas){
+ const clone=new HybridDinoCloner(scene),box=document.createElement("section");
+ box.id="clone-workbench";
+ box.innerHTML=`
+ <style>
+ #clone-workbench{position:fixed;top:8px;left:8px;z-index:8;width:min(390px,calc(100vw - 16px));max-height:calc(100vh - 64px);overflow:auto;background:#101d25f2;color:#edf7fa;border:1px solid #4d8191;border-radius:14px;box-shadow:0 12px 40px #0007;padding:12px;font:12px system-ui;display:none}
+ #clone-workbench.open{display:block}#clone-workbench h2{font-size:16px;margin:0 0 8px}#clone-workbench button,#clone-workbench select,#clone-workbench input{font:inherit}#clone-workbench button{border:1px solid #5d8290;background:#244653;color:white;border-radius:8px;padding:7px 9px;cursor:pointer}#clone-workbench button.primary{background:#087d69;border-color:#2ac6a4;font-weight:700}#clone-workbench button:disabled{opacity:.4}#clone-workbench .cw-row{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}#clone-workbench .cw-row>*{min-width:0}#clone-workbench input[type=file]{width:100%;margin:6px 0}#clone-workbench select{background:#1d3039;color:white;border:1px solid #56717c;padding:6px;border-radius:7px;max-width:100%}#clone-workbench progress{width:100%;height:10px}#clone-workbench pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0a141a;padding:8px;border-radius:8px;max-height:170px;overflow:auto;font-size:10px}#clone-workbench .muted{color:#a9c0c8}#clone-workbench label{display:flex;align-items:center;gap:6px;margin:5px 0}#clone-workbench label span{flex:1}#clone-workbench input[type=number]{width:76px;background:#182c35;color:white;border:1px solid #52717e;border-radius:6px;padding:5px}#clone-workbench .cw-title{font-weight:700;color:#8fe4d2;margin-top:10px}#clone-workbench .cw-status{min-height:20px;color:#a9e9d9}
+ </style>
+ <h2>Identificador y clonador híbrido</h2>
+ <div class="muted">Original inmutable · clon editable · análisis local + adaptadores IA opcionales</div>
+ <input id="cw-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+ <div class="cw-row"><button id="cw-import">IMPORTAR GLB / GLTF</button><button id="cw-generate" class="primary" disabled>GENERAR PROCEDURAL</button></div>
+ <label><input id="cw-ai" type="checkbox"> Usar adaptadores IA registrados (solo con consentimiento)</label>
+ <label><input id="cw-rig" type="checkbox" checked> Crear/reparar rig cuando falte</label>
+ <progress id="cw-progress" max="100" value="0"></progress><div id="cw-status" class="cw-status">Esperando un modelo.</div>
+ <div class="cw-row"><button id="cw-source" disabled>Ver original</button><button id="cw-clone" disabled>Ver clon</button><button id="cw-export" disabled>EXPORTAR CLON GLB</button></div>
+ <div class="cw-title">Diagnóstico anatómico y PBR</div><pre id="cw-report">Importa un dinosaurio para obtener el análisis.</pre>
+ <div class="cw-title">Editor de puntos del rig</div>
+ <select id="cw-landmark" disabled></select>
+ <div id="cw-coords"></div>
+ <div class="cw-row"><button id="cw-add" disabled>Añadir punto en centro</button><button id="cw-undo" disabled>Deshacer</button><button id="cw-redo" disabled>Rehacer</button></div>
+ <div class="muted">Selecciona una articulación y ajusta X/Y/Z. También puedes tocar los marcadores visibles sobre el dinosaurio. La mandíbula es un landmark asistido; su separación de malla/pesos requiere confirmación anatómica.</div>
+ `;
+ document.body.appendChild(box);
+ const $=id=>box.querySelector("#"+id),status=t=>{$("cw-status").textContent=t;};
+ let sourceVisible=true,cloneMixer=null,cloneActions=[],selected=null;
+ function selectLandmark(id){selected=clone.landmarks.find(x=>x.id===id);if(!selected)return;$("cw-landmark").value=id;renderCoords();}
+ function renderCoords(){
+  const host=$("cw-coords");host.innerHTML="";if(!selected)return;
+  ["X","Y","Z"].forEach((axis,i)=>{const l=document.createElement("label"),s=document.createElement("span"),n=document.createElement("input");s.textContent=axis;n.type="number";n.step="0.01";n.value=Number(selected.position[i]).toFixed(3);n.onchange=()=>{const p=[...selected.position];p[i]=Number(n.value)||0;clone.setLandmark(selected.id,p);selected=clone.landmarks.find(x=>x.id===selected.id);};l.append(s,n);host.append(l);});
+ }
+ function renderLandmarks(){const s=$("cw-landmark");s.innerHTML="";clone.landmarks.forEach(l=>s.add(new Option(l.label+" · "+l.id,l.id)));s.disabled=!clone.landmarks.length;if(clone.landmarks.length)selectLandmark(clone.landmarks[0].id);syncHistory();}
+ function syncHistory(){$("cw-undo").disabled=!clone.undoStack.length;$("cw-redo").disabled=!clone.redoStack.length;}
+ function reportText(r){return JSON.stringify({archivo:r.file,tamaño:r.bytes,sha256:r.sha256,mallas:r.meshes,vertices:r.vertices,triangulos:Math.round(r.triangles),esqueleto:r.bones,mallasSkinned:r.skinnedMeshes,animaciones:r.clips,materiales:r.materials,texturas:r.textureCount,morphTargets:r.morphTargets,perfil:r.profile},null,2);}
+ $("cw-import").onclick=async()=>{
+  const file=$("cw-file").files?.[0];if(!file){status("Selecciona un archivo primero.");return;}
+  try{$("cw-import").disabled=true;$("cw-generate").disabled=true;status("Leyendo y verificando el archivo…");$("cw-progress").value=3;
+   const r=await clone.importFile(file);if(clone.source){clone.source.visible=true;sourceVisible=true;}
+   $("cw-report").textContent=reportText(r);$("cw-generate").disabled=false;$("cw-source").disabled=false;status("Original preservado · SHA-256 calculado.");$("cw-progress").value=12;
+   const b=new THREE.Box3().setFromObject(clone.source),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3());controls.target.copy(center);const span=Math.max(size.x,size.y,size.z)||3;controls.object.position.copy(center).add(new THREE.Vector3(span*1.7,span*.8,span*1.8));controls.update();
+  }catch(e){status("Error de importación: "+e.message);}finally{$("cw-import").disabled=false;}
+ };
+ clone.addEventListener("progress",e=>{$("cw-progress").value=e.detail.value;status(e.detail.label);});
+ clone.addEventListener("generated",e=>{
+  $("cw-export").disabled=false;$("cw-clone").disabled=false;clone.source.visible=false;sourceVisible=false;
+  $("cw-report").textContent=JSON.stringify({informeFuente:clone.report,resultado:e.detail},null,2);
+  renderLandmarks();status("Clon derivado creado. Original intacto y oculto para comparar.");
+  if(cloneMixer){cloneMixer.stopAllAction();cloneMixer=null;}
+  if(clone.sourceAnimations.length&&clone.work){cloneMixer=new THREE.AnimationMixer(clone.work);cloneActions=clone.sourceAnimations.map(c=>cloneMixer.clipAction(c));cloneActions.forEach(a=>a.play());}
+ });
+ $("cw-generate").onclick=async()=>{try{$("cw-generate").disabled=true;const r=await clone.generate({useAI:$("cw-ai").checked,autoRig:$("cw-rig").checked});status("Clon listo · "+r.bones+" huesos detectados.");}catch(e){status("No se pudo generar: "+e.message);}finally{$("cw-generate").disabled=false;}};
+ $("cw-source").onclick=()=>{if(clone.source){clone.source.visible=true;if(clone.work)clone.work.visible=false;sourceVisible=true;status("Vista del GLB original.");}};
+ $("cw-clone").onclick=()=>{if(clone.work){clone.source.visible=false;clone.work.visible=true;sourceVisible=false;status("Vista del clon editable.");}};
+ $("cw-export").onclick=async()=>{try{if(clone.helpers)clone.helpers.visible=false;await clone.exportClone();if(clone.helpers)clone.helpers.visible=true;status("Exportación GLB iniciada.");}catch(e){if(clone.helpers)clone.helpers.visible=true;status("Error al exportar: "+e.message);}};
+ $("cw-landmark").onchange=e=>selectLandmark(e.target.value);
+ $("cw-add").onclick=()=>{if(!clone.work)return;const b=new THREE.Box3().setFromObject(clone.work),p=b.getCenter(new THREE.Vector3());p.y=b.min.y+b.getSize(new THREE.Vector3()).y*.5;const lm=clone.addLandmark("Punto anatómico nuevo",p.toArray());renderLandmarks();selectLandmark(lm.id);syncHistory();};
+ $("cw-undo").onclick=()=>{clone.undo();renderLandmarks();syncHistory();};
+ $("cw-redo").onclick=()=>{clone.redo();renderLandmarks();syncHistory();};
+ // Selección 3D de marcadores mediante raycast; el drag de cámara sigue funcionando fuera de los marcadores.
+ const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
+ canvas.addEventListener("pointerdown",e=>{
+  if(!clone.helpers?.visible||!clone.work)return;
+  const r=canvas.getBoundingClientRect();pointer.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(pointer,controls.object);
+  const hit=ray.intersectObjects(clone.helpers.children,false)[0];if(hit?.object?.userData?.landmarkId)selectLandmark(hit.object.userData.landmarkId);
+ });
+ // El reloj del laboratorio invoca este método para mantener los clips del GLB importado.
+ window.DINO_CLONER={clone,selectLandmark,update(dt){if(cloneMixer&&clone.work?.visible)cloneMixer.update(dt);},toggle(){box.classList.toggle("open");},get visible(){return box.classList.contains("open");}};
+ const toggle=document.createElement("button");toggle.textContent="🧬 Clonador GLB";toggle.style.cssText="position:fixed;left:8px;top:8px;z-index:9;background:#087d69;color:white;border:1px solid #65d7bf;border-radius:9px;padding:8px 11px;font-weight:700";toggle.onclick=()=>box.classList.toggle("open");document.body.appendChild(toggle);
+ return clone;
+}
